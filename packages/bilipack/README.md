@@ -3,7 +3,7 @@
 [![Tampermonkey](https://img.shields.io/badge/Tampermonkey-00485B?logo=tampermonkey&logoColor=white)](https://github.com/yjl9903/bilipack/releases/latest/download/bilipack.user.js)
 [![Release](https://img.shields.io/github/v/release/yjl9903/bilipack?include_prereleases)](https://github.com/yjl9903/bilipack/releases)
 [![CI](https://github.com/yjl9903/bilipack/actions/workflows/ci.yml/badge.svg)](https://github.com/yjl9903/bilipack/actions/workflows/ci.yml)
-[![MIT License](https://img.shields.io/github/license/yjl9903/bilipack)](LICENSE)
+[![MIT License](https://img.shields.io/github/license/yjl9903/bilipack)](https://github.com/yjl9903/bilipack/blob/main/LICENSE)
 
 **让 AI Agent 将素材与文案整理成视频包，用 Bilipack 一次导入 B 站投稿**
 
@@ -99,7 +99,7 @@ language = "中文"
 素材名称可以自行安排，`file` 必须对应实际文件的相对路径。子目录用 `/` 分隔，
 所有引用文件都要在选中的目录内。注意不要把配置保存成 `bilipack.toml.txt`。
 
-完整配置结构与校验规则见 [配置 schema](packages/bilipack/src/config/schema.ts)。
+完整配置结构与校验规则见 [配置 schema](https://github.com/yjl9903/bilipack/blob/main/packages/bilipack/src/config/schema.ts)。
 
 #### 视频
 
@@ -165,7 +165,25 @@ standard_file = "covers/4x3.jpg"
 | `info.description` | 简介，支持多行文字 | `"这里是视频简介。"` |
 | `info.category` | 分区，填写页面上的名称 | `"动画"` |
 | `info.tags` | 标签列表 | `["动画", "创作分享"]` |
+| `info.topic` | 参与的话题或活动，填写页面上的完整名称 | `"上B站看播客"` |
 | `info.declaration` | 创作声明 | `"内容无需标注"` |
+| `info.source` | 转载来源，选择 `"内容为转载"` 时必填 | `"https://example.com/original-video"` |
+
+#### 发布与合集
+
+要把稿件加入已有合集，在清单中添加：
+
+```toml
+[publish]
+collection = "我的创作日记"
+```
+
+| 配置字段 | 对应设置 | 写法示例 |
+| --- | --- | --- |
+| `publish.collection` | 当前账号可选的已有合集，名称须唯一匹配；空字符串清除已选合集 | `"我的创作日记"` |
+| `publish.collection_update_push` | 是否生成合集更新推送，仅可与非空合集一起设置，省略时默认生成 | `false` |
+| `publish.scheduled` | 开启定时发布时须同时填写 `at`，关闭时须省略 `at` | `true` |
+| `publish.at` | 带时区的发布时间；单独填写时，页面须已开启定时发布 | `2027-01-10T18:30:00+08:00` |
 
 #### 展示与互动
 
@@ -178,6 +196,14 @@ standard_file = "covers/4x3.jpg"
 | `interaction.comments` | 允许评论 | `true` |
 | `interaction.danmaku` | 允许弹幕 | `true` |
 | `interaction.selected_comments` | 开启精选评论 | `false` |
+
+#### 商业推广与音质
+
+| 配置字段 | 对应设置 | 写法示例 |
+| --- | --- | --- |
+| `commercial.enabled` | 增加商业推广信息，开启后需在页面上核对并补齐商业资料 | `true` |
+| `media.dolby_audio` | 开启杜比音效 | `true` |
+| `media.hires_audio` | 开启 Hi-Res 无损音质 | `true` |
 
 #### 字幕
 
