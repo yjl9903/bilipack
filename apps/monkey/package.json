@@ -19,7 +19,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "6.1.1",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.2.0",
     "typescript": "6.0.3",
     "vite": "^8.4.2",
     "vite-plugin-monkey": "8.1.1",
