@@ -140,7 +140,7 @@ export default defineConfig({
 });
 ```
 
-构建将 Vue 和 diff 配置为 `externalGlobals`，版本随锁定依赖生成 `@require`；Shiki 按固定版本通过原生动态 import 按需加载，加载失败保留纯文本预览。配置草案只表达基础接入，完整插件与依赖配置以 `vite.config.ts` 为准；`native-shiki-import.ts` 在构建时保留 Shiki 原生导入，产物检查拒绝残留 SystemJS loader、占位 marker 或内联 Shiki runtime。
+构建将 Vue、diff 和 mediainfo.js 配置为 `externalGlobals`，版本随锁定依赖生成 `@require`。首次预览视频时才加载同版本的 MediaInfo WASM，产物检查核对依赖和 WASM 地址。Shiki 按固定版本通过原生动态 import 按需加载，加载失败保留纯文本预览。配置草案只表达基础接入，完整插件与依赖配置以 `vite.config.ts` 为准；`native-shiki-import.ts` 在构建时保留 Shiki 原生导入，产物检查拒绝残留 SystemJS loader、占位 marker 或内联 Shiki runtime。
 
 不预填 `@connect *` 或无需使用的 GM 权限。需要 GM API 时从 `$` 显式导入，并检查产物里的 `@grant`。不把 GM API 挂到宿主页面。只有实测证实需要宿主窗口对象时才引入 `unsafeWindow`，并把调用封装在适配层。[GM API 文档](https://vite-plugin-monkey.pages.dev/guide/gm-api)
 
@@ -182,7 +182,9 @@ export default defineConfig({
 
 目录入口的用户点击直接触发文件选择。采用 `webkitdirectory` 获取 `FileList`，依据 `webkitRelativePath` 去掉共同的所选根目录，建立相对路径索引。浏览器提供的是用户选中的文件对象，不是可任意读取磁盘的绝对路径。[目录选择 API](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/webkitdirectory)
 
-视频保持为 `File` 引用，不读成 ArrayBuffer 或 Base64。只读取配置和实际需要的字幕文本、解码封面；临时 Object URL 在替换或清理时释放。取消目录选择返回空闲状态。
+导入时视频保持为 `File` 引用，只读取配置和实际需要的字幕文本、解码封面；临时 Object URL 在替换或清理时释放。取消目录选择返回空闲状态。
+
+打开「视频」时，VideoPreview 先显示播放器和基础信息，再由面板使用 MediaInfo 分块解析本地文件，按轨道展示可折叠详情。验收覆盖多音轨、内嵌字幕、无音轨、解析失败回退及替换或卸载时的资源释放。用本地样本核对实际读数，确认帧率和位深只在视频轨道详情中出现，无音轨时仅在容器详情显示数量为 0。
 
 配置定义集中在 `packages/bilipack/src/config/schema.ts`：采用 Zod 严格对象、字段转换与组合校验，作为结构和校验的唯一来源；`types.ts` 使用 `z.infer` 推导 `Config` 和 `Position`，继续从它们推导字段目标。`parse.ts` 保留 TOML 语法处理、裸日期预检、Zod issue 到中文诊断的适配及成功结果递归冻结，不另存字段种类表或配置结构。schema 不接收页面状态，不以适配器能力限制配置范围。按根声明的 pnpm 版本为库添加 Zod 运行时依赖并更新锁文件；API 依据 [Zod 官方文档](https://zod.dev/api)。
 

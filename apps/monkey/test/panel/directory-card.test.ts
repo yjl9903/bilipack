@@ -3,8 +3,12 @@ import { it, expect, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import SelectedDirectoryCard from '../../src/panel/SelectedDirectoryCard.vue';
 import type { ViewState } from '../../src/application/types';
+import { inspectVideo } from '../../src/panel/utils/inspect-video';
 import CodePreview from '../../src/panel/components/ui/CodePreview.vue';
 import SummaryTab from '../../src/panel/components/summary/SummaryTab.vue';
+vi.mock('../../src/panel/utils/inspect-video', () => ({
+  inspectVideo: vi.fn().mockRejectedValue(new Error('WASM unavailable'))
+}));
 vi.mock('../../src/panel/utils/shiki-cdn', () => ({
   loadHighlighter: vi.fn().mockRejectedValue(new Error('CDN unavailable'))
 }));
@@ -179,7 +183,9 @@ it('separates media tabs, renders subtitle text safely and releases video previe
           label.nextElementSibling?.textContent
         ])
       );
+    expect(host.querySelector('.video-metadata .hint')?.textContent).toContain('未能解析');
     expect(metadata()).toMatchObject({
+      相对路径: 'videos/clip.mp4',
       文件大小: '5 B',
       文件格式: 'MP4',
       媒体类型: 'video/mp4',
@@ -192,7 +198,11 @@ it('separates media tabs, renders subtitle text safely and releases video previe
     });
     player.dispatchEvent(new Event('loadedmetadata'));
     await nextTick();
-    expect(metadata()).toMatchObject({ 时长: '07:01', 分辨率: '1920 × 1080', 画面比例: '16:9' });
+    expect(metadata()).toMatchObject({
+      时长: '00:07:01.000',
+      分辨率: '1920 × 1080',
+      画面比例: '16:9'
+    });
     Object.defineProperty(player, 'duration', { value: Infinity });
     player.dispatchEvent(new Event('durationchange'));
     player.dispatchEvent(new Event('error'));
@@ -213,8 +223,18 @@ it('separates media tabs, renders subtitle text safely and releases video previe
     await nextTick();
     expect(host.querySelector('#bilipack-tab-subtitle')).toBeNull();
     expect(host.querySelector('#bilipack-tab-summary')?.getAttribute('aria-selected')).toBe('true');
+    vi.mocked(inspectVideo).mockResolvedValueOnce([
+      { '@type': 'Video', Format: 'AVC', FrameRate: 24, BitDepth: 8 }
+    ]);
     host.querySelector<HTMLButtonElement>('#bilipack-tab-video')!.click();
     await nextTick();
+    await nextTick();
+    const details = host.querySelector<HTMLDetailsElement>('.video-metadata details')!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain('24 FPS');
+    expect(details.textContent).toContain('8 bit');
+    expect(host.querySelector('.video-badges, .video-notices')).toBeNull();
+    expect(metadata()['音轨数量']).toBe('0');
   } finally {
     app.unmount();
     expect(revokeObjectURL).toHaveBeenCalledTimes(2);

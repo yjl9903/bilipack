@@ -136,6 +136,7 @@ function navigateTabs(event: KeyboardEvent) {
           <VideoPreview
             v-if="activeTab === tab.id"
             :file="file.file"
+            :path="file.name"
             :subtitle="selectedSubtitle?.part === file.part ? selectedSubtitle : undefined"
           />
         </figure>

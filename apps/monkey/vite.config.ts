@@ -7,6 +7,7 @@ import { nativeShikiImport } from './plugins/native-shiki-import.ts';
 import pkg from './package.json' with { type: 'json' };
 
 const externalRequires = new Set<string>();
+const mediaInfoWasm = `https://cdn.jsdelivr.net/npm/mediainfo.js@${pkg.dependencies['mediainfo.js']}/dist/MediaInfoModule.wasm`;
 function libraryUrl(name: string, version: string, file: string) {
   const url = `https://registry.npmmirror.com/${name}/${version}/files/dist/${file}`;
   externalRequires.add(url);
@@ -14,6 +15,7 @@ function libraryUrl(name: string, version: string, file: string) {
 }
 
 export default defineConfig({
+  define: { __MEDIAINFO_WASM_URL__: JSON.stringify(mediaInfoWasm) },
   optimizeDeps: { exclude: ['bilipack'] },
   plugins: [
     vue(),
@@ -45,12 +47,16 @@ export default defineConfig({
           systemjs: 'inline',
           externalGlobals: {
             vue: ['Vue', (version) => libraryUrl('vue', version, 'vue.runtime.global.prod.js')],
-            diff: ['Diff', (version) => libraryUrl('diff', version, 'diff.js')]
+            diff: ['Diff', (version) => libraryUrl('diff', version, 'diff.js')],
+            'mediainfo.js': [
+              'MediaInfo',
+              (version) => libraryUrl('mediainfo.js', version, 'umd/index.min.js')
+            ]
           }
         }
       }),
     !process.env.VITEST && nativeShikiImport(),
-    !process.env.VITEST && checkArtifact(pkg.version, externalRequires)
+    !process.env.VITEST && checkArtifact(pkg.version, externalRequires, mediaInfoWasm)
   ],
   test: {
     environment: 'jsdom',

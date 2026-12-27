@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import type { Plugin } from 'vite';
 
-export function checkArtifact(version: string, externalRequires: ReadonlySet<string>): Plugin {
+export function checkArtifact(
+  version: string,
+  externalRequires: ReadonlySet<string>,
+  mediaInfoWasm: string
+): Plugin {
   return {
     name: 'bilipack:check-artifact',
     apply: 'build',
@@ -48,12 +52,17 @@ export function checkArtifact(version: string, externalRequires: ReadonlySet<str
         const requires = [...header.matchAll(/@require\s+([^\r\n]+)/g)].map(([, url]) =>
           url.trim()
         );
-        assert.equal(externalRequires.size, 2, 'Expected Vue and diff external libraries');
+        assert.equal(
+          externalRequires.size,
+          3,
+          'Expected Vue, diff and MediaInfo external libraries'
+        );
         assert.deepEqual(
           requires.toSorted(),
           [...externalRequires].toSorted(),
           'Unexpected external libraries'
         );
+        assert(code.includes(mediaInfoWasm), 'Missing pinned MediaInfo WASM URL');
         assert(code.includes('https://esm.sh/shiki@4.5.0/'), 'Missing pinned Shiki CDN');
         assert.match(code, /\bimport\(\s*url\s*\)/, 'Missing native Shiki import');
         assert(

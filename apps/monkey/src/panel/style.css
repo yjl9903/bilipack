@@ -427,6 +427,39 @@ button.collapse-button {
   color: #87632b;
   font-size: 12px;
 }
+.video-metadata {
+  overflow-wrap: anywhere;
+}
+.video-metadata .hint,
+.video-details > .hint {
+  margin: 8px 0;
+  color: #61666d;
+}
+.video-metadata details {
+  border-bottom: 1px solid var(--bilipack-border);
+}
+.video-metadata summary {
+  padding: 10px 4px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.video-metadata summary:hover,
+.video-metadata summary:focus-visible {
+  color: #007ba3;
+}
+.video-metadata summary span {
+  margin-left: 6px;
+  color: #61666d;
+  font-size: 12px;
+  font-weight: 400;
+}
+.video-metadata details .media-metadata {
+  margin: 0 0 10px;
+}
+.video-metadata .media-metadata dt {
+  color: #61666d;
+}
 .file-heading {
   position: relative;
   margin-bottom: 8px;

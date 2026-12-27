@@ -12,7 +12,7 @@ controller 管理当前准备数据、活动取消信号和页面绑定，调用
 
 ## 2. 准备结果转换成可展示附件
 
-UI 不直接使用配置对象决定平台行为。presentation 将已准备素材转换成 [Attachment](../../apps/monkey/src/application/types.ts)，同步投影视频与字幕名称、所属 P、预览地址及输入准备时保存的字幕文本；媒体大小等元信息由组件读取原始 File，不重复存入附件状态，也不新增文件内容读取或异步展示前置条件：
+UI 不直接使用配置对象决定平台行为。presentation 将已准备素材转换成 [Attachment](../../apps/monkey/src/application/types.ts)，同步投影视频与字幕名称、所属 P、预览地址及输入准备时保存的字幕文本。媒体元信息由组件读取原始 File，不重复存入附件状态。仅在打开视频预览时按需分块读取本地文件，异步补充轨道详情。切换素材或卸载时停止读取并丢弃旧结果。解析不阻塞流程，不参与平台核验。
 
 ```typescript
 export type VideoAttachment = {

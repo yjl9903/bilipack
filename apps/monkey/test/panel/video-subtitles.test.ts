@@ -3,6 +3,10 @@ import { expect, it, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import SelectedDirectoryCard from '../../src/panel/SelectedDirectoryCard.vue';
 import type { ViewState } from '../../src/application/types';
+vi.mock('../../src/panel/utils/inspect-video', () => ({
+  inspectVideo: vi.fn().mockResolvedValue([{ '@type': 'Video', Format: 'AVC' }])
+}));
+
 class PreviewCue {
   constructor(
     public startTime: number,
