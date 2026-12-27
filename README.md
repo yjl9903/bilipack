@@ -167,7 +167,7 @@ standard_file = "covers/4x3.jpg"
 | --- | --- | --- |
 | `info.title` | 标题 | `"我的视频标题"` |
 | `info.description` | 简介，支持多行文字 | `"这里是视频简介。"` |
-| `info.category` | 分区，填写页面上的名称 | `"动画"` |
+| `info.category` | 分区，默认音乐 | `"动画"` |
 | `info.tags` | 标签列表 | `["动画", "创作分享"]` |
 | `info.topic` | 参与的话题或活动，填写页面上的完整名称 | `"上B站看播客"` |
 | `info.declaration` | 创作声明 | `"内容无需标注"` |

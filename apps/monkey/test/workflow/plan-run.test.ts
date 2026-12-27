@@ -6,6 +6,25 @@ import { fakeAdapter } from '../support/page-adapter';
 import { context } from '../support/run-context';
 import { cover } from '../support/fixtures';
 describe('workflow invariants', () => {
+  it.each([
+    [{}, '音乐'],
+    [{ info: { title: '标题' } }, '音乐'],
+    [{ info: { category: '动画' } }, '动画']
+  ] as const)('selects and verifies the new upload category for %j', async (config, expected) => {
+    const c = context({ config, videos: [{ part: 1, file: new File(['v'], 'v.mp4') }] });
+    c.page = { ...c.page, video: 'absent', count: 0, editor: false };
+    const results = await run(plan(c.prepared, c.page), c);
+    expect(results.filter((r) => r.id === 'info.category')).toEqual([
+      expect.objectContaining({ status: 'verified', actual: expected })
+    ]);
+    expect(c.adapter.applyField).toHaveBeenNthCalledWith(
+      1,
+      { field: 'info.category', value: expected },
+      c.signal,
+      c.page
+    );
+  });
+
   it('retains step evidence without repairing tags changed after video completion', async () => {
     let actual: string[] = [];
     const a = fakeAdapter({
@@ -54,6 +73,7 @@ describe('workflow invariants', () => {
     expect(a.uploadVideos).not.toHaveBeenCalled();
     expect(a.waitVideo).toHaveBeenCalledOnce();
     expect(results[0].status).toBe('skipped');
+    expect(results.some((r) => r.id === 'info.category')).toBe(false);
     expect(a.applyField).toHaveBeenCalledOnce();
   });
   it('blocks all writes when the editor cannot be used', async () => {

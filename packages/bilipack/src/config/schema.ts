@@ -36,6 +36,42 @@ export const positionSchema = z.tuple([coordinate, coordinate], {
   error: '必须是两个 0..100 的数值'
 });
 
+const category = z.enum(
+  [
+    '影视',
+    '娱乐',
+    '音乐',
+    '舞蹈',
+    '动画',
+    '绘画',
+    '鬼畜',
+    '游戏',
+    '资讯',
+    '知识',
+    '人工智能',
+    '科技数码',
+    '汽车',
+    '时尚美妆',
+    '家装房产',
+    '户外潮流',
+    '健身',
+    '体育运动',
+    '手工',
+    '美食',
+    '小剧场',
+    '旅游出行',
+    '三农',
+    '动物',
+    '亲子',
+    '健康',
+    '情感',
+    'vlog',
+    '生活兴趣',
+    '生活经验'
+  ],
+  { error: '不支持的分区，请填写投稿页上的完整分区名称' }
+);
+
 const tags = z
   .array(z.string({ error: '必须是字符串数组' }), { error: '必须是字符串数组' })
   .refine((value) => new Set(value).size === value.length, '不能包含重复标签');
@@ -163,8 +199,8 @@ export const configSchema = section({
       .optional(),
     /** 转载链接及来源说明；保留原文，仅在转载声明下填写。 */
     source: string.refine((value) => !!value.trim(), '转载来源不能为空').optional(),
-    /** 稿件所属分区，按页面上的分区名称填写。 */
-    category: string.optional(),
+    /** 从空白页投稿时默认选择音乐；已有视频时省略则保留原分区。 */
+    category: category.optional(),
     /** 目标标签列表，不允许重复；空数组表示清空，不擅自增加标签。 */
     tags: tags.optional(),
     /** 希望参与的平台话题或活动，与标签分别配置，不擅自加入话题。 */

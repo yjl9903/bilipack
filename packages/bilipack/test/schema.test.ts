@@ -12,6 +12,20 @@ function diagnostics(source: string): Diagnostic[] {
 }
 
 describe('configuration schema contracts', () => {
+  it('keeps the category absent until the upload context is known', () => {
+    expect(parseConfig('[info]').info).not.toHaveProperty('category');
+    for (const category of ['音乐', '人工智能', 'vlog', '生活经验'])
+      expect(parseConfig(`[info]\ncategory="${category}"`).info?.category).toBe(category);
+  });
+
+  it.each(['', '音乐区', 'VLOG', '其他'])('rejects unsupported category "%s"', (category) => {
+    expect(diagnostics(`[info]\ncategory="${category}"`)).toContainEqual({
+      field: 'info.category',
+      code: 'config',
+      message: '不支持的分区，请填写投稿页上的完整分区名称'
+    });
+  });
+
   it('preserves a reprint source verbatim and allows source-only updates', () => {
     const source = ' 转自 https://example.com/video，2026-10-22 ';
     for (const declaration of ['', '\ndeclaration="内容为转载"']) {
@@ -132,7 +146,6 @@ subtitles = []
 [info]
 title = ""
 description = ""
-category = ""
 topic = ""
 tags = []
 [publish]
@@ -154,7 +167,7 @@ selected_comments = false
 `);
     expect(config).toEqual({
       subtitles: [],
-      info: { title: '', description: '', category: '', topic: '', tags: [] },
+      info: { title: '', description: '', topic: '', tags: [] },
       publish: { scheduled: false, collection: '' },
       display: { watermark: false, hide_from_profile: false },
       commercial: { enabled: false },

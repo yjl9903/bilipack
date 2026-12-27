@@ -64,7 +64,10 @@ export function plan(prepared: Prepared, page: PageContext, restore?: ReadonlySe
       }
     });
   }
-  const fieldSteps: (Step & { group?: never })[] = fieldTargets(prepared.config).map((target) => ({
+  const targets = fieldTargets(prepared.config);
+  if (!restore && page.video === 'absent' && prepared.config.info?.category === undefined)
+    targets.unshift({ field: 'info.category', value: '音乐' });
+  const fieldSteps: (Step & { group?: never })[] = targets.map((target) => ({
     id: target.field,
     role: 'target',
     capability: { field: target.field, value: target.value },

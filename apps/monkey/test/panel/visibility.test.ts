@@ -124,12 +124,13 @@ it('remembers the controlled entry when the upload finishes before the next page
   });
   await controller.importDirectory();
   expect(adapter.waitVideo).toHaveBeenCalledOnce();
-  expect(adapter.applyField).toHaveBeenCalledOnce();
+  expect(adapter.applyField).toHaveBeenCalledTimes(2);
   expect(state.panelStatus).toBe('completed');
   expect(state.busy).toBe(false);
   expect(state.results.map(({ id, status }) => [id, status])).toEqual([
     ['video.upload', 'verified'],
     ['editor.ready', 'verified'],
+    ['info.category', 'verified'],
     ['info.title', 'verified'],
     ['video.ready', 'verified']
   ]);

@@ -18,10 +18,13 @@ it.each(['verified', 'failed', 'unverified'] as const)(
         identity: 'new',
         generation: 1
       }),
-      applyField: vi.fn(async () => {
-        if (status === 'failed') throw new Error('title failed');
-      }),
-      verifyField: async () => ({ matches: status === 'verified', message: 'readback' })
+      async applyField({ field }) {
+        if (field === 'info.title' && status === 'failed') throw new Error('title failed');
+      },
+      verifyField: async ({ field }) => ({
+        matches: field === 'info.category' || status === 'verified',
+        message: 'readback'
+      })
     });
     const c = context({ videos: [{ part: 1, file: new File(['video'], 'video.mp4') }] }, adapter);
     adapter.uploadVideos = vi.fn(async () => {
@@ -33,11 +36,14 @@ it.each(['verified', 'failed', 'unverified'] as const)(
     });
     expect(results.filter((r) => r.role === 'target').map((r) => r.id)).toEqual([
       'video.upload',
+      'info.category',
       'info.title'
     ]);
     expect(results[0]).toMatchObject({ role: 'target', status: 'verified' });
     expect(results.at(-1)).toMatchObject({ role: 'condition', status: 'verified' });
-    expect(snapshots.every((ids) => ids.join() === 'video.upload,info.title')).toBe(true);
+    expect(snapshots.every((ids) => ids.join() === 'video.upload,info.category,info.title')).toBe(
+      true
+    );
     expect(executionStatus(results)).toBe(status === 'verified' ? 'completed' : 'attention');
   }
 );

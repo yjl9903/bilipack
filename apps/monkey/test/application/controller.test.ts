@@ -44,7 +44,8 @@ it.each([false, true])(
       finishUpload = resolve;
     });
     adapter.waitVideo = vi.fn(async () => {
-      expect(adapter.applyField).toHaveBeenCalledOnce();
+      expect(adapter.applyField).toHaveBeenCalledTimes(2);
+      expect(adapter.readField('info.category')).toBe('音乐');
       await uploaded;
       page = { ...page, video: 'ready' };
       controller.updatePage(page);
@@ -81,12 +82,13 @@ it.each([false, true])(
       uploadCount: 1
     });
     expect(adapter.waitVideo).toHaveBeenCalledOnce();
-    expect(adapter.applyField).toHaveBeenCalledOnce();
-    expect(verifyField).toHaveBeenCalledOnce();
+    expect(adapter.applyField).toHaveBeenCalledTimes(2);
+    expect(verifyField).toHaveBeenCalledTimes(2);
     expect(state.panelStatus).toBe('completed');
     expect(state.results.map((r) => [r.id, r.status])).toEqual([
       ['video.upload', 'verified'],
       ['editor.ready', 'verified'],
+      ['info.category', 'verified'],
       ['info.title', 'verified'],
       ['video.ready', 'verified']
     ]);
