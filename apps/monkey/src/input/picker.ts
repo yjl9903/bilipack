@@ -1,5 +1,17 @@
+import { readHandles, type DirectoryPicker } from './local';
+
 /** Call synchronously from the click handler; no awaits before input.click(). */
 export function pickDirectory(signal: AbortSignal): Promise<File[] | null> {
+  const browser = window as Window & { showDirectoryPicker?: DirectoryPicker };
+  if (browser.showDirectoryPicker && !signal.aborted) {
+    return browser
+      .showDirectoryPicker()
+      .then((root) => readHandles(root, signal))
+      .catch((error) => {
+        if (signal.aborted || error.name === 'AbortError') return null;
+        throw error;
+      });
+  }
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       resolve(null);

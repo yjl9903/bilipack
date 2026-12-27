@@ -59,3 +59,44 @@ it('does not continue reading an aborted import and reports empty directories', 
   await expect(drop.read(controller.signal)).rejects.toThrow();
   await expect(drop.read(new AbortController().signal)).rejects.toThrow('目录为空');
 });
+
+it('captures the writable root config handle during drop and never binds a nested namesake', async () => {
+  const { configHandle } = await import('../../src/input/local');
+  const transferData = transfer(directory('pack', []));
+  const config = () => ({
+    name: 'bilipack.toml',
+    kind: 'file',
+    getFile: async () => new File(['# config'], 'bilipack.toml')
+  });
+  const root = config();
+  let captured = false;
+  Object.assign(transferData.items[0], {
+    getAsFileSystemHandle() {
+      captured = true;
+      return Promise.resolve({
+        kind: 'directory',
+        name: 'pack',
+        async *values() {
+          yield root;
+          yield {
+            kind: 'directory',
+            name: 'nested',
+            async *values() {
+              yield config();
+            }
+          };
+        }
+      });
+    }
+  });
+  const drop = readUploadDrop(transferData);
+  expect(captured).toBe(true);
+  if (drop.kind !== 'directory') throw new Error('expected directory');
+  const files = await drop.read(new AbortController().signal);
+  expect(files.map((f) => f.webkitRelativePath)).toEqual([
+    'pack/bilipack.toml',
+    'pack/nested/bilipack.toml'
+  ]);
+  expect(configHandle(files[0])).toBe(root);
+  expect(configHandle(files[1])).toBeUndefined();
+});

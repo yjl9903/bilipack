@@ -17,9 +17,9 @@ export function scheduleInstant(date: string, time: string, zone: string) {
   const offset = /^\(UTC([+-]\d{2}:\d{2})\)/.exec(zone)?.[1];
   if (!offset || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time))
     throw new Error('无法识别页面的定时日期、时间或时区');
-  const instant = Date.parse(`${date}T${time}:00${offset}`);
-  if (!Number.isFinite(instant)) throw new Error('页面定时时间无效');
-  return new Date(instant).toISOString();
+  const timestamp = `${date}T${time}:00${offset}`;
+  if (!Number.isFinite(Date.parse(timestamp))) throw new Error('页面定时时间无效');
+  return timestamp;
 }
 
 export function createSchedule(doc: Document) {

@@ -1,3 +1,4 @@
+import type { LocalState } from './writeback';
 import type { CoverImage } from '../input/types';
 import type { Result, Progress } from '../workflow/types';
 export type VideoAttachment = {
@@ -30,8 +31,10 @@ export interface ViewState {
   currentStep?: ApplicationProgress;
   comparison?: boolean;
   canWrite?: boolean;
+  local?: LocalState;
   raw: string | null;
   attachments: Attachment[];
+  attachmentChanges?: Result[];
   results: Result[];
   summary: string;
 }

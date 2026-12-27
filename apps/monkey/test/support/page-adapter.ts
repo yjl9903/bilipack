@@ -16,6 +16,8 @@ export function fakeAdapter(overrides: Partial<PageAdapter> = {}): PageAdapter {
     validateVideo: vi.fn(),
     assertContext: vi.fn(),
     capability: () => ({ available: true }),
+    observeFields: () => () => {},
+    matchesField: (_, actual, expected) => JSON.stringify(actual) === JSON.stringify(expected),
     readField: (field) => values.get(field),
     applyField: vi.fn(async (t) => {
       values.set(t.field, Array.isArray(t.value) ? [...t.value] : t.value);

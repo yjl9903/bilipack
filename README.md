@@ -44,11 +44,13 @@ packages/bilipack/src/config/schema.ts
 登录 B 站并打开 [视频投稿页](https://member.bilibili.com/platform/upload/video/frame)。
 
 - **新投稿**：点击「上传 Bilipack 目录」选择视频包文件夹上传
-- **编辑稿件**：在右下角浮窗点击导入视频包，确认差异后点击「写入配置」
+- **编辑稿件**：在右下角浮窗点击导入视频包，确认差异后点击「写入页面」
 
-打开浮窗的「视频」可逐 P 核对本地素材，展开查看编码、帧率、音轨、内嵌字幕和封装信息。首次查看详情需要联网加载 MediaInfo 解析模块，视频在浏览器本地分块读取。加载失败时仍可查看基础信息，不影响上传。
+### 3. 写回本地（可选）
 
-### 3. 检查并提交
+在 B 站手动调整标题、简介、标签等投稿信息后，可在浮窗中核对差异，点击「写回本地」将变更同步回本地的 `bilipack.toml` 文件。
+
+### 4. 检查并提交
 
 等待 bilipack 自动填写完成，确认无误后，投稿!
 
@@ -187,13 +189,14 @@ collection = "我的创作日记"
 | `publish.scheduled` | 开启定时发布时须同时填写 `at`，关闭时须省略 `at` | `true` |
 | `publish.at` | 带时区的发布时间；单独填写时，页面须已开启定时发布 | `2027-01-10T18:30:00+08:00` |
 
-#### 展示与互动
+#### 展示、授权与互动
 
 | 配置字段 | 对应设置 | 写法示例 |
 | --- | --- | --- |
 | `display.watermark` | 添加水印 | `false` |
 | `display.visibility` | 可见范围 | `"公开可见"` / `"仅自己可见"` |
 | `display.hide_from_profile` | 在个人空间的投稿列表中隐藏 | `false` |
+| `rights.allow_recreation` | 允许二创 | `false` |
 | `interaction.dynamic` | 粉丝动态文案，支持多行文字 | `"这次分享我的创作过程。"` |
 | `interaction.comments` | 允许评论 | `true` |
 | `interaction.danmaku` | 允许弹幕 | `true` |

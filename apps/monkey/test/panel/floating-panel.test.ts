@@ -280,3 +280,20 @@ it('clamps a panel opened near the top-left while animating from the actual laun
     parseFloat(panel.style.top) + 560 + parseFloat(panel.style.getPropertyValue('--panel-offset-y'))
   ).toBe(60);
 });
+
+it.each([
+  [9, '9'],
+  [10, '9+']
+] as const)(
+  'caps a count of %i visually and retains the exact accessible count',
+  (differenceCount, label) => {
+    const host = document.createElement('div');
+    const app = createTestApp(FloatingPanel, { differenceCount, busy: true });
+    app.mount(host);
+    expect(host.querySelector('.launcher-badge')?.textContent).toBe(label);
+    expect(host.querySelector('.launcher')?.getAttribute('aria-label')).toContain(
+      `${differenceCount} 项差异`
+    );
+    expect(host.querySelector('.launcher-progress')).not.toBeNull();
+  }
+);

@@ -25,9 +25,9 @@ it.each([
 
 it('keeps arbitrary whole minutes for the native menu to accept or explicitly reject', () => {
   expect(scheduleParts('2026-10-20T10:31:00Z').minute).toBe('31');
-  expect(scheduleInstant('2026-10-20', '10:30', '(UTC-03:30) test')).toBe(
-    '2026-10-20T14:00:00.000Z'
-  );
+  const timestamp = scheduleInstant('2026-10-20', '10:30', '(UTC-03:30) test');
+  expect(timestamp).toBe('2026-10-20T10:30:00-03:30');
+  expect(new Date(timestamp).toISOString()).toBe('2026-10-20T14:00:00.000Z');
   expect(() => scheduleInstant('2026-10-20', '10:30', 'unknown')).toThrow('时区');
   expect(matches('publish.at', 'invalid', 'invalid')).toBe(false);
   expect(matches('publish.at', '2026-10-20T10:30:00.000Z', '2026-10-20T10:30:00.0001Z')).toBe(

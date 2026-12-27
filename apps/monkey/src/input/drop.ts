@@ -1,3 +1,5 @@
+import { readHandles, type DirectoryPicker } from './local';
+
 export type UploadDrop =
   | { kind: 'directory'; read: (signal: AbortSignal) => Promise<File[]> }
   | { kind: 'video'; files: File[] };
@@ -11,7 +13,17 @@ export function readUploadDrop(transfer: DataTransfer): UploadDrop {
     if (directories.length !== 1 || items.length !== 1)
       throw new Error('请单独拖入一个 Bilipack 目录，不要混入视频文件或其他目录');
     const root = directories[0] as FileSystemDirectoryEntry;
-    return { kind: 'directory', read: (signal) => readDirectory(root, signal) };
+    const item = items[0] as DataTransferItem & { getAsFileSystemHandle?: DirectoryPicker };
+    const handle = item.getAsFileSystemHandle?.().catch(() => null);
+    return {
+      kind: 'directory',
+      read: async (signal) => {
+        const directory = await handle;
+        return directory?.kind === 'directory'
+          ? readHandles(directory, signal)
+          : readDirectory(root, signal);
+      }
+    };
   }
   const files = Array.from(transfer.files);
   if (!files.length) throw new Error('请拖入 Bilipack 目录或视频文件');

@@ -7,6 +7,9 @@ import { createSchedule, scheduleParts } from './schedule';
 
 // Native-control protocol adapted from the user's .rajio/scripts/bilibili/fill.js.
 // No access to site component instances or stores; no submission controls.
+export const inMoreSettings = (field: FieldTarget['field']) =>
+  /^(display|rights|interaction|media)\./.test(field);
+
 const normalizeText = (text: string) => text.replace(/\r/g, '').replace(/\n$/, '');
 export function matches(field: string, actual: unknown, expected: unknown) {
   if (field === 'publish.at' && typeof actual === 'string' && typeof expected === 'string') {
@@ -42,12 +45,47 @@ const textSelectors: Record<string, string> = {
 const checks: Record<string, [string, boolean]> = {
   'publish.collection_update_push': ['此稿件不生成更新推送', true],
   'commercial.enabled': ['增加商业推广信息', false],
+  'rights.allow_recreation': ['允许二创', false],
   'interaction.comments': ['关闭评论', true],
   'interaction.danmaku': ['关闭弹幕', true],
   'interaction.selected_comments': ['开启精选评论', false],
   'media.dolby_audio': ['杜比音效', false],
   'media.hires_audio': ['Hi-Res无损音质', false]
 };
+
+/** Attribute a gesture to its native control, never to other fields that
+ * happen to update while the site's event handlers run. */
+export function interactionField(target: Element): FieldTarget['field'] | undefined {
+  const box = target.closest('.bcc-checkbox');
+  if (box) {
+    if (box.closest('.watermark')) return 'display.watermark';
+    const label = box.querySelector('.bcc-checkbox-label')?.textContent?.trim();
+    return Object.keys(checks).find((key) => label?.startsWith(checks[key][0])) as
+      FieldTarget['field'] | undefined;
+  }
+  for (const [field, selector] of Object.entries(textSelectors)) {
+    if (target.closest(selector)) return field as FieldTarget['field'];
+  }
+  if (target.closest('.statement-main')) return 'info.declaration';
+  if (target.closest('.video-human-type')) return 'info.category';
+  if (target.closest('.time-container'))
+    return target.closest('.switch-container') ? 'publish.scheduled' : 'publish.at';
+  if (target.closest('.video-season')) return 'publish.collection';
+  if (target.closest('.vu-only-self .check-radio-v2-container')) return 'display.visibility';
+  if (
+    target
+      .closest('.switch-container')
+      ?.parentElement?.querySelector('.setting-label-title')
+      ?.textContent?.trim() === '在个人空间-投稿中隐藏'
+  )
+    return 'display.hide_from_profile';
+  if (
+    target.closest('.topic-dialog, .topic-tag-name, .tag-more') ||
+    target.closest('.label-item-v2-container')?.querySelector('.topic-icon')
+  )
+    return 'info.topic';
+  if (target.closest('#tag-container')) return 'info.tags';
+}
 function canContinue(operation: Operation) {
   try {
     operation.check();
@@ -107,7 +145,10 @@ export function createFields(doc: Document) {
     throw new Error('开关状态无法确认');
   };
   function read(field: string): unknown {
-    if (field === 'info.tags') return tags();
+    if (field === 'info.tags') {
+      get('#tag-container');
+      return tags();
+    }
     if (field === 'info.topic') return topic();
     if (field === 'publish.at') return schedule.read();
     if (field === 'publish.collection') {
@@ -177,13 +218,9 @@ export function createFields(doc: Document) {
   async function apply(target: FieldTarget, operation: Operation) {
     operation.check();
     const { field, value } = target;
-    if (
-      field.startsWith('display.') ||
-      field.startsWith('interaction.') ||
-      field.startsWith('media.')
-    )
-      await expand(operation);
+    if (inMoreSettings(field)) await expand(operation);
     if (field !== 'info.tags' && matches(field, read(field), value)) return;
+    if (field === 'rights.allow_recreation') throw new Error('请在 B 站手动确认二创授权');
     if (field === 'info.title' || field === 'info.source') {
       const el = get<HTMLInputElement>(textSelectors[field]);
       if (el.maxLength >= 0 && value.length > el.maxLength)

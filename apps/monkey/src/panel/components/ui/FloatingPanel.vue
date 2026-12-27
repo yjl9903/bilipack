@@ -2,13 +2,24 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 
 const props = withDefaults(
-  defineProps<{ title?: string; initiallyExpanded?: boolean; busy?: boolean }>(),
+  defineProps<{
+    title?: string;
+    initiallyExpanded?: boolean;
+    busy?: boolean;
+    differenceCount?: number;
+  }>(),
   {
     title: '选择 Bilipack 目录',
     initiallyExpanded: false,
-    busy: false
+    busy: false,
+    differenceCount: 0
   }
 );
+
+const launcherLabel = computed(() => {
+  const label = props.busy ? 'Bilipack 正在执行，点击展开' : '打开 Bilipack';
+  return props.differenceCount ? `${label}，${props.differenceCount} 项差异` : label;
+});
 
 const margin = 12;
 const iconSize = 48;
@@ -203,7 +214,7 @@ onUnmounted(() => {
       class="launcher"
       :class="{ 'tooltip-right': position.x < 100 }"
       :style="placement"
-      :aria-label="busy ? 'Bilipack 正在执行，点击展开' : '打开 Bilipack'"
+      :aria-label="launcherLabel"
       :aria-busy="busy"
       aria-expanded="false"
       :data-tooltip="busy ? 'Bilipack 正在执行' : 'Bilipack'"
@@ -215,6 +226,9 @@ onUnmounted(() => {
         <path d="m5 8 7-4 7 4v9l-7 4-7-4V8Z" />
         <path d="m5 8 7 4 7-4M12 12v9M8.5 6l7 4" />
       </svg>
+      <span v-if="differenceCount" class="launcher-badge" aria-hidden="true">{{
+        differenceCount > 9 ? '9+' : differenceCount
+      }}</span>
     </button>
     <Transition name="panel-motion">
       <aside

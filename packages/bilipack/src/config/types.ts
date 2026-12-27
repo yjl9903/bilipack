@@ -4,7 +4,15 @@ import type { configSchema, positionSchema } from './schema';
 export type Position = z.infer<typeof positionSchema>;
 export type Config = z.infer<typeof configSchema>;
 
-const fieldGroups = ['info', 'publish', 'display', 'commercial', 'media', 'interaction'] as const;
+const fieldGroups = [
+  'info',
+  'publish',
+  'display',
+  'rights',
+  'commercial',
+  'media',
+  'interaction'
+] as const;
 type FieldGroups = Pick<Config, (typeof fieldGroups)[number]>;
 export type FieldTarget = {
   [G in keyof FieldGroups]-?: {
@@ -41,4 +49,24 @@ export function fieldTargets(config: Config): FieldTarget[] {
 /** Normalize the legacy single-video input without changing the original configuration. */
 export function videoEntries(config: Readonly<Config>): NonNullable<Config['videos']> {
   return config.videos ?? (config.video ? [config.video] : []);
+}
+
+export type CoverPositionField = 'cover.wide_position' | 'cover.standard_position';
+export type DependentField = 'info.source' | 'publish.at' | 'publish.collection_update_push';
+export type PatchTarget =
+  | FieldTarget
+  | { field: CoverPositionField; value: Position }
+  | { field: DependentField; value: null };
+
+export function isCoverPosition(field: string): field is CoverPositionField {
+  return field === 'cover.wide_position' || field === 'cover.standard_position';
+}
+
+export function positionTargets(config: Config): { field: CoverPositionField; value: Position }[] {
+  const cover = config.cover;
+  if (cover?.mode !== 'single') return [];
+  return [
+    { field: 'cover.wide_position', value: cover.wide_position },
+    { field: 'cover.standard_position', value: cover.standard_position }
+  ];
 }

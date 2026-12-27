@@ -406,3 +406,21 @@ it('retries a partially failed cover group once without reuploading successful s
     result.filter((r) => r.id.startsWith('cover.')).every((r) => r.status === 'verified')
   ).toBe(true);
 });
+
+it('restores the title without reapplying covers, subtitles or video names', async () => {
+  const c = context({
+    videos: [{ part: 1, title: 'P1' }],
+    covers: [cover('16:9', 'wide.png', 'blob:wide')],
+    subtitles: [{ part: 1, language: '中文', file: new File(['x'], 'zh.srt'), source: 'x' }],
+    config: { info: { title: '目标', tags: ['保留'] } }
+  });
+  const steps = plan(c.prepared, c.page, new Set(['info.title']));
+  expect(steps.map((s) => s.id)).toEqual(['editor.ready', 'info.title']);
+  const results = await run(steps, c);
+  expect(results.at(-1)?.status).toBe('verified');
+  expect(c.adapter.applyField).toHaveBeenCalledOnce();
+  expect(c.adapter.applyCovers).not.toHaveBeenCalled();
+  expect(c.adapter.applySubtitle).not.toHaveBeenCalled();
+  expect(c.adapter.renameVideo).not.toHaveBeenCalled();
+  expect(c.adapter.uploadVideos).not.toHaveBeenCalled();
+});

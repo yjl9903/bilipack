@@ -35,3 +35,20 @@ it('maps crop travel to native minimum-fit drag without moving an uncropped axis
   expect(coverPan(900, 1600, 315, 236.25, [65, 25]).y).toBeCloseTo(80.9375);
   expect(() => coverPan(900, 1600, 0, 0, [50, 50])).toThrow('无效');
 });
+
+import { matchOffset } from '../../src/bilibili/crop-position';
+
+it.each([0, 3, 5, 8, 10])(
+  'matches a flat colour using the visible edges at offset %i',
+  (offset) => {
+    const source = new Uint8ClampedArray(80).fill(180);
+    const sample = source.map((_, i) => source[i + (offset - 5) * 4] ?? 0);
+    expect(matchOffset(source, sample, 4, 5, 10)).toBe(offset);
+  }
+);
+
+it('rejects ambiguous crops and unrelated images', () => {
+  const source = new Uint8ClampedArray(80).fill(180);
+  expect(() => matchOffset(source, source.slice(0, 40), 4, 0, 10)).toThrow();
+  expect(() => matchOffset(source, new Uint8ClampedArray(80), 4, 5, 10)).toThrow();
+});

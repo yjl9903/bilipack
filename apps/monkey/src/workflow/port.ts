@@ -1,5 +1,7 @@
-import type { FieldTarget } from 'bilipack';
+import type { AttachmentEdit, AttachmentWatch } from './attachments';
+import type { CoverPositionField, FieldTarget, Position } from 'bilipack';
 import type { CoverImage } from '../input/types';
+export type CoverReadings = Partial<Record<CoverPositionField, Position | string>>;
 export type VideoState = 'absent' | 'uploading' | 'ready' | 'failed' | 'unknown';
 export interface PageContext {
   identity: string;
@@ -37,7 +39,22 @@ export interface PageAdapter {
   context(): PageContext;
   validateVideo(file: File): void;
   assertContext(expected: PageContext): void;
-  capability(field: string, value?: unknown): Capability;
+  capability(field: string, value?: unknown, page?: PageContext): Capability;
+  observeFields(changed: () => void): () => void;
+  /** Bracket native user gestures while the workflow is also changing the form. */
+  observeInteractions?(
+    before: (field: FieldTarget['field']) => void,
+    after: () => boolean
+  ): () => void;
+  observeAttachments?(
+    options: AttachmentWatch,
+    changed: (edit: AttachmentEdit) => void
+  ): () => void;
+  observeCoverPositions?(
+    files: readonly CoverImage[],
+    changed: (values: CoverReadings) => void
+  ): () => void;
+  matchesField(field: string, actual: unknown, expected: unknown): boolean;
   readField(field: string): unknown;
   applyField(target: FieldTarget, signal: AbortSignal, page: PageContext): Promise<void>;
   verifyField(target: FieldTarget, signal: AbortSignal, page: PageContext): Promise<Evidence>;

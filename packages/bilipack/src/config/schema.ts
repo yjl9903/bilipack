@@ -235,6 +235,11 @@ export const configSchema = section({
     /** 是否在个人空间的投稿列表中隐藏稿件，与可见范围独立。 */
     hide_from_profile: boolean.optional()
   }).optional(),
+  /** 内容授权。 */
+  rights: section({
+    /** 允许二创，授权变化由用户在平台手动确认。 */
+    allow_recreation: boolean.optional()
+  }).optional(),
   /** 商业推广信息设置。 */
   commercial: section({
     /** 是否开启页面中的“增加商业推广信息”选项。 */

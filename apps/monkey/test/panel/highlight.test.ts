@@ -89,3 +89,59 @@ it('falls back to plain text if highlighting throws after loading', async () => 
   expect(host.querySelector('code')?.textContent).toBe(source);
   expect(host.querySelector('code span')).toBeNull();
 });
+
+it('keeps a single highlighted TOML view with local removals before page additions', async () => {
+  const highlighter = createHighlighterCoreSync({
+    langs: [toml],
+    themes: [githubLight],
+    engine: createJavaScriptRegexEngine()
+  });
+  loadHighlighter.mockResolvedValue(highlighter);
+  const { default: ConfigTab } = await import('../../src/panel/components/config/ConfigTab.vue');
+  const raw = [
+    '# start',
+    '',
+    '[info]',
+    'title = "旧标题"',
+    'description = """',
+    '第一行',
+    '第二行"""',
+    '',
+    '# end'
+  ].join('\r\n');
+  const pending = [
+    { field: 'info.title', value: '<img src=x>123' },
+    { field: 'info.description', value: '新简介' }
+  ];
+  const host = document.createElement('div');
+  app = createTestApp(ConfigTab, { raw, pending });
+  try {
+    app.mount(host);
+    await vi.waitFor(() => expect(host.querySelector('.added span[style]')).not.toBeNull());
+    expect(host.querySelectorAll('pre')).toHaveLength(1);
+    expect(host.querySelector('img,details')).toBeNull();
+    const rows = [...host.querySelectorAll('.line')];
+    expect(
+      rows
+        .filter((row) => !row.classList.contains('added'))
+        .map((row) => row.textContent)
+        .join('\r\n')
+    ).toBe(raw);
+    expect(
+      rows.filter((row) => !row.classList.contains('removed')).map((row) => row.textContent)
+    ).toEqual([
+      '# start',
+      '',
+      '[info]',
+      'title = "<img src=x>123"',
+      'description = "新简介"',
+      '',
+      '# end'
+    ]);
+    expect(host.querySelector('.removed + .added')?.textContent).toContain('123');
+  } finally {
+    app.unmount();
+    app = undefined;
+    highlighter.dispose();
+  }
+});

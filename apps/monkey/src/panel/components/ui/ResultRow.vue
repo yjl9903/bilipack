@@ -1,10 +1,22 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { isCoverPosition } from 'bilipack';
 import { diffArrays } from 'diff';
+import CropPosition from '../cover/CropPosition.vue';
+import { describeCrop, isPosition, originalCover } from '../../utils/crop-position';
+import BooleanValue from './BooleanValue.vue';
+import { scheduleDisplay } from '../../utils/schedule';
 import { resultName, resultStatusLabel } from '../../labels';
-import type { Result } from '../../../workflow/types';
+import type { PanelResult } from '../../utils/results';
 
-const props = defineProps<{ result: Result; comparison?: boolean }>();
+const props = defineProps<{ result: PanelResult; comparison?: boolean }>();
+const original = inject(originalCover, undefined);
+const layout = computed(() => {
+  if (isCoverPosition(props.result.id) && original?.value)
+    return { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 40%', columnGap: '8px' };
+  if (compact.value)
+    return { display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', alignItems: 'center', gap: '4px 8px' };
+});
 const tooltipId = useId();
 const tooltip = ref<HTMLElement>();
 const tooltipText = ref('');
@@ -35,7 +47,7 @@ async function showTooltip(event: Event, text: string) {
   window.addEventListener('resize', hideTooltip);
   window.addEventListener('scroll', onScroll, true);
 }
-watch(() => [props.result.id, props.result.status, props.result.expected], hideTooltip);
+watch(() => [props.result.id, props.result.status, props.result.expected, props.result.actual], hideTooltip);
 onBeforeUnmount(hideTooltip);
 const statusLabel = computed(() => resultStatusLabel(props.result.status, props.comparison));
 const label = computed(() => resultName(props.result.id));
@@ -45,14 +57,15 @@ const needsAttention = computed(() =>
 const active = computed(() => ['running', 'verifying'].includes(props.result.status));
 const tagSets = computed(() => {
   const { id, actual, expected } = props.result;
-  if (id !== 'info.tags' || !Array.isArray(actual) || !Array.isArray(expected)) return;
-  return { current: new Set(actual), target: new Set(expected) };
+  if (id !== 'info.tags' || !Array.isArray(actual)) return;
+  if (expected !== undefined && !Array.isArray(expected)) return;
+  return { current: new Set(actual), target: new Set(expected ?? []) };
 });
 function tagChange(kind: string, tag: unknown) {
   const sets = tagSets.value;
   if (!sets) return;
-  if (kind === 'current' && !sets.target.has(tag)) return 'removed';
-  if (kind === 'target' && !sets.current.has(tag)) return 'added';
+  if (kind === 'current' && !sets.target.has(tag)) return 'added';
+  if (kind === 'target' && !sets.current.has(tag)) return 'removed';
 }
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 function textTokens(text: string) {
@@ -65,21 +78,29 @@ function textTokens(text: string) {
   }
   return tokens;
 }
+const choice = computed(() =>
+  ['info.declaration', 'info.category', 'info.topic', 'publish.collection', 'publish.at', 'display.visibility'].includes(props.result.id)
+);
+const booleanField = computed(() =>
+  typeof props.result.actual === 'boolean' || typeof props.result.expected === 'boolean'
+);
+const compact = computed(() => choice.value || booleanField.value);
 const textDiff = computed(() => {
+  if (choice.value) return;
   const { actual, expected } = props.result;
   if (typeof actual !== 'string' || typeof expected !== 'string' || actual === expected) return;
-  const changes = diffArrays(textTokens(actual), textTokens(expected), { timeout: 50 }) ?? [
-    { value: [actual], removed: true, added: false },
-    { value: [expected], removed: false, added: true }
+  const changes = diffArrays(textTokens(expected), textTokens(actual), { timeout: 50 }) ?? [
+    { value: [expected], removed: true, added: false },
+    { value: [actual], removed: false, added: true }
   ];
   return {
-    current: changes
+    target: changes
       .filter((part) => !part.added)
       .map((part) => ({
         text: part.value.join(''),
         changed: part.removed
       })),
-    target: changes
+    current: changes
       .filter((part) => !part.removed)
       .map((part) => ({
         text: part.value.join(''),
@@ -87,14 +108,23 @@ const textDiff = computed(() => {
       }))
   };
 });
+function schedule(value: unknown, side: 'expected' | 'actual' = 'expected') {
+  const { id, timing, actual } = props.result;
+  const stamp = timing ? (value === true ? timing[side] : undefined) : id === 'publish.at' ? value : undefined;
+  if (typeof stamp !== 'string') return;
+  const display = scheduleDisplay(stamp, timing?.actual ?? actual);
+  if (display) return { ...display, stamp };
+}
 const values = computed(() => {
   const { id, actual, expected } = props.result;
   // Attachment names and workflow checkpoints are not comparable form values.
   if (
-    !/^(info|publish|display|commercial|media|interaction)\./.test(id) ||
+    (!/^(info|publish|display|rights|commercial|media|interaction)\./.test(id) &&
+      !/^videos\.\d+\.title$/.test(id) &&
+      !isCoverPosition(id)) ||
     actual === undefined ||
-    expected === undefined ||
-    JSON.stringify(actual) === JSON.stringify(expected)
+    (expected === undefined && !props.comparison) ||
+    (!props.result.timing && JSON.stringify(actual) === JSON.stringify(expected))
   )
     return [];
   const sets = tagSets.value;
@@ -105,22 +135,20 @@ const values = computed(() => {
   )
     return [];
   return [
-    {
-      kind: 'current',
-      label: props.comparison ? '当前页面' : '页面读回',
-      value: props.result.actual
-    },
-    { kind: 'target', label: '配置目标', value: props.result.expected }
-  ];
+    { kind: 'target', label: '本地配置', value: expected ?? '未配置', schedule: schedule(expected) },
+    { kind: 'current', label: props.comparison ? '当前页面' : '页面读回', value: actual, schedule: schedule(actual, 'actual') }
+  ] as const;
 });
+// The displayed labels for comments and danmaku describe disabling them.
+function isChecked(value: boolean) {
+  return ['interaction.comments', 'interaction.danmaku'].includes(props.result.id) ? !value : value;
+}
 const format = (value: unknown): string => {
-  if (typeof value === 'boolean') {
-    // Native checkboxes say '关闭评论/弹幕'; config booleans mean enabled.
-    const checked = ['interaction.comments', 'interaction.danmaku'].includes(props.result.id)
-      ? !value
-      : value;
-    return checked ? '是' : '否';
-  }
+  const display = schedule(value);
+  if (display) return `${display.zone}  ${display.date} ${display.time}`;
+  if (value === null) return '移除配置';
+  if (isCoverPosition(props.result.id) && isPosition(value))
+    return describeCrop(props.result.id, value, original?.value).label;
   if (Array.isArray(value)) return value.join('、') || '（空）';
   if (typeof value === 'string') return value || '（空）';
   return JSON.stringify(value) ?? '未知';
@@ -172,8 +200,13 @@ const format = (value: unknown): string => {
         @blur="hideTooltip"
         >{{ label }}</strong
       >
+      <BooleanValue
+        v-if="result.status === 'verified' && typeof result.expected === 'boolean'"
+        :checked="isChecked(result.expected)"
+      />
       <span
-        v-if="result.status === 'verified' && result.expected !== undefined"
+        v-if="result.status === 'verified' && result.expected !== undefined &&
+          (typeof result.expected !== 'boolean' || schedule(result.expected))"
         class="result-summary-value"
         tabindex="0"
         :aria-describedby="
@@ -185,7 +218,7 @@ const format = (value: unknown): string => {
         >{{ format(result.expected) }}</span
       >
       <span
-        v-else-if="result.status !== 'verified' && result.status !== 'failed'"
+        v-else-if="result.status !== 'verified'"
         class="result-status"
         >{{ statusLabel }}</span
       >
@@ -201,11 +234,31 @@ const format = (value: unknown): string => {
       </div>
     </div>
     <div v-if="needsAttention || result.skipReason" class="result-details">
-      <p>{{ result.message }}</p>
+      <p v-if="!comparison || !values.length || result.status !== 'different'">{{ result.message }}</p>
       <dl v-if="values.length" class="result-comparison">
-        <div v-for="item in values" :key="item.kind" class="comparison-block" :class="item.kind">
-          <dt>{{ item.label }}</dt>
-          <dd v-if="Array.isArray(item.value) && item.value.length" class="comparison-tags">
+        <div
+          v-for="item in values"
+          :key="item.kind"
+          class="comparison-block"
+          :class="item.kind"
+          :style="layout"
+        >
+          <dt :style="compact ? { margin: 0 } : { alignSelf: 'end' }">{{ item.label }}</dt>
+          <CropPosition
+            v-if="isCoverPosition(result.id) && isPosition(item.value)"
+            :field="result.id"
+            :position="item.value"
+          />
+          <dd v-else-if="item.schedule || (booleanField && item.value !== null)" class="comparison-choice schedule-value">
+            <BooleanValue v-if="booleanField" :checked="typeof item.value === 'boolean' ? isChecked(item.value) : null" />
+            <time v-if="item.schedule" :datetime="item.schedule.stamp">
+              <span style="color: #61666d; font-size: 11px">{{ item.schedule.zone }}</span>
+              <span>{{ item.schedule.date }}</span>
+              <span>{{ item.schedule.time }}</span>
+            </time>
+          </dd>
+          <dd v-else-if="choice" class="comparison-choice">{{ format(item.value) }}</dd>
+          <dd v-else-if="result.id === 'info.tags' && Array.isArray(item.value) && item.value.length" class="comparison-tags">
             <span
               v-for="(tag, index) in item.value"
               :key="index"
@@ -213,9 +266,9 @@ const format = (value: unknown): string => {
               :class="tagChange(item.kind, tag)"
               :title="
                 tagChange(item.kind, tag) === 'added'
-                  ? `待添加：${tag}`
+                  ? `页面新增：${tag}`
                   : tagChange(item.kind, tag) === 'removed'
-                    ? `待删除：${tag}`
+                    ? `页面删除：${tag}`
                     : undefined
               "
             >
@@ -227,17 +280,27 @@ const format = (value: unknown): string => {
             class="comparison-text"
           >
             <template
-              v-for="(part, index) in textDiff[item.kind === 'current' ? 'current' : 'target']"
+              v-for="(part, index) in textDiff[item.kind]"
               :key="index"
               ><del
-                v-if="part.changed && item.kind === 'current'"
+                v-if="part.changed && item.kind === 'target'"
                 class="comparison-text-removed"
                 >{{ part.text }}</del
               ><ins v-else-if="part.changed" class="comparison-text-added">{{ part.text }}</ins
               ><span v-else>{{ part.text }}</span></template
             >
           </dd>
-          <dd v-else class="comparison-text">{{ format(item.value) }}</dd>
+          <dd v-else class="comparison-text">
+            <ins
+              v-if="item.kind === 'current' && result.expected === undefined"
+              class="comparison-text-added"
+            >{{ format(item.value) }}</ins>
+            <template v-else>{{ format(item.value) }}</template>
+          </dd>
+          <template v-if="item.value === '内容为转载' && result.source">
+            <dt style="margin: 0">转载来源</dt>
+            <dd class="comparison-source">{{ item.kind === 'target' ? result.source.expected : result.source.actual }}</dd>
+          </template>
         </div>
       </dl>
     </div>

@@ -3,11 +3,15 @@ import type { Progress, Status } from '../workflow/types';
 
 // Field captions in the native form; execution progress keeps its action wording.
 const labels: Record<string, string> = {
+  video: '视频',
+  cover: '封面',
   'video.upload': '选择视频',
   'editor.ready': '投稿表单',
   'video.ready': '视频上传状态',
   import: '目录',
   'bilipack.toml': '配置文件',
+  'cover.wide_position': '16:9 裁剪位置',
+  'cover.standard_position': '4:3 裁剪位置',
   'cover.16:9': '个人空间封面（16:9）',
   'cover.4:3': '首页推荐封面（4:3）',
   'info.title': '标题',
@@ -21,6 +25,7 @@ const labels: Record<string, string> = {
   'publish.at': '发布时间',
   'publish.collection': '合集',
   'publish.collection_update_push': '合集更新推送',
+  'rights.allow_recreation': '允许二创',
   'display.watermark': '水印',
   'display.visibility': '可见范围',
   'display.hide_from_profile': '在个人空间-投稿中隐藏',
@@ -52,6 +57,7 @@ const names: Record<string, string> = {
   'info.topic': '设置话题',
   'publish.collection': '设置合集',
   'publish.collection_update_push': '设置合集更新推送',
+  'rights.allow_recreation': '核对二创授权',
   'display.watermark': '设置水印',
   'display.visibility': '设置可见范围',
   'display.hide_from_profile': '设置个人空间展示',
@@ -125,3 +131,9 @@ export const panelStatusLabels = {
   error: '异常',
   interrupted: '已中断'
 };
+
+export function localCaption(field: string) {
+  if (field === 'interaction.comments') return '允许评论';
+  if (field === 'interaction.danmaku') return '允许弹幕';
+  return resultName(field);
+}

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { provideOriginalCover } from './utils/crop-position';
+import { panelResults } from './utils/results';
 import { subtitleKey } from './utils/subtitles';
 import type { ViewState } from '../application/types';
 import SummaryTab from './components/summary/SummaryTab.vue';
@@ -10,7 +12,12 @@ import CoverPreviews from './components/cover/CoverPreviews.vue';
 import SubtitlePreview from './components/subtitle/SubtitlePreview.vue';
 
 const props = defineProps<{ state: ViewState }>();
-defineEmits<{ clear: []; write: [] }>();
+defineEmits<{ clear: []; write: []; save: [fields: string[]] }>();
+
+provideOriginalCover(() => props.state);
+const edits = computed(() => props.state.local?.current.changes ?? []);
+const pending = computed(() => edits.value.map(edit => edit.target));
+const rows = computed(() => panelResults(props.state));
 
 const subtitles = computed(() =>
   props.state.attachments.filter((file) => file.type === 'subtitle')
@@ -81,7 +88,15 @@ function navigateTabs(event: KeyboardEvent) {
       aria-labelledby="bilipack-tab-summary"
       tabindex="0"
     >
-      <SummaryTab :state="state" @write="$emit('write')" @clear="$emit('clear')" />
+      <SummaryTab
+        :edits="edits"
+        :rows="rows.summary"
+        :save-blocked="rows.saveBlocked"
+        :state="state"
+        @write="$emit('write')"
+        @clear="$emit('clear')"
+        @save="$emit('save', pending.map(target => target.field))"
+      />
     </section>
     <section
       id="bilipack-panel-validation"
@@ -90,7 +105,11 @@ function navigateTabs(event: KeyboardEvent) {
       aria-labelledby="bilipack-tab-validation"
       tabindex="0"
     >
-      <ValidationTab :results="state.results" :comparison="state.comparison" />
+      <ValidationTab
+        :results="rows.validation"
+        :live="state.local?.current.results"
+        :comparison="state.comparison"
+      />
     </section>
     <section
       id="bilipack-panel-config"
@@ -99,7 +118,11 @@ function navigateTabs(event: KeyboardEvent) {
       aria-labelledby="bilipack-tab-config"
       tabindex="0"
     >
-      <ConfigTab :raw="state.raw" />
+      <p v-if="rows.saveBlocked" role="alert">{{ rows.saveBlocked }}</p>
+      <ConfigTab
+        :raw="state.raw"
+        :pending="activeTab === 'config' && !rows.saveBlocked ? pending : []"
+      />
     </section>
     <section
       v-for="tab in mediaTabs"

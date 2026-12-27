@@ -1,9 +1,12 @@
+import { observeAttachments } from './attachment-observer';
+import { observeCoverPositions } from './crop-position';
+import { observeFields, observeInteractions } from './lifecycle';
 import type { FieldTarget } from 'bilipack';
 import { matchesContext, type PageAdapter, type PageContext } from '../workflow/port';
 import { createContextReader } from './context';
 import { selectors } from './selectors';
 import { unique, visible, one } from './controls';
-import { createFields, matches } from './fields';
+import { createFields, inMoreSettings, interactionField, matches } from './fields';
 import { createCover } from './cover';
 import { createSubtitles, subtitleLanguage } from './subtitles';
 import { createOperation, waitFor, click, writeText, captureFileInput } from './operation';
@@ -45,7 +48,7 @@ export function createBilibiliAdapter(
     if (!file.size || !extensions.some((ext) => file.name.toLowerCase().endsWith(ext)))
       throw new Error('视频为空或文件扩展名不在页面支持的格式中');
   };
-  const capability = (field: string, value?: unknown) => {
+  const capability = (field: string, value?: unknown, page?: PageContext) => {
     if (field === 'subtitles.parts' || (field === 'subtitles' && readContext().count > 1))
       return {
         available: false,
@@ -77,8 +80,9 @@ export function createBilibiliAdapter(
         return { available: false, reason: '当前创作声明不是转载，页面不提供转载来源，已跳过' };
     }
     const editing =
-      new URL(readContext().identity, 'https://member.bilibili.com').searchParams.get('type') ===
-      'edit';
+      new URL((page ?? readContext()).identity, 'https://member.bilibili.com').searchParams.get(
+        'type'
+      ) === 'edit';
     if (editing && ['publish.scheduled', 'publish.at'].includes(field))
       return {
         available: false,
@@ -138,7 +142,7 @@ export function createBilibiliAdapter(
             : '当前创作声明为转载，不支持添加水印'
       };
     // Comparing an existing form also needs the native collapsed section opened.
-    if (/^(display|interaction|media)\./.test(target.field)) await fields.expand(operation);
+    if (inMoreSettings(target.field)) await fields.expand(operation);
     const actual = await waitFor(() => readField(target.field), operation);
     if (target.field === 'commercial.enabled' && target.value === true && actual === true)
       return {
@@ -202,6 +206,13 @@ export function createBilibiliAdapter(
     },
     capability,
     readField,
+    matchesField: matches,
+    observeAttachments: (options, changed) =>
+      observeAttachments(doc, unique(doc, selectors.form), options, changed),
+    observeCoverPositions: (files, changed) => observeCoverPositions(doc, files, changed),
+    observeFields: (changed) => observeFields(unique(doc, selectors.form), changed),
+    observeInteractions: (before, after) =>
+      observeInteractions(doc, selectors.form, interactionField, before, after),
     verifyField,
     async applyField(target, signal, page) {
       const operation = createOperation(readContext, page, signal);

@@ -2,7 +2,7 @@ import { fieldTargets } from 'bilipack';
 import type { Prepared } from '../input/types';
 import type { RunContext, Step, StepGroup } from './types';
 import type { PageContext } from './port';
-export function plan(prepared: Prepared, page: PageContext): Step[] {
+export function plan(prepared: Prepared, page: PageContext, restore?: ReadonlySet<string>): Step[] {
   const count = page.count || prepared.videos.length;
   const videoId = (part: number, action: string) =>
     count === 1 ? `video.${action}` : `videos.${part}.${action}`;
@@ -35,14 +35,15 @@ export function plan(prepared: Prepared, page: PageContext): Step[] {
       };
     }
   }));
-  steps.push({
+  const editor: Step = {
     id: 'editor.ready',
     role: 'condition',
     retry: 'execute',
     dependsOn: uploadIds,
     execute: (c) => c.adapter.waitEditor(c.signal, c.page),
     verify: (c) => c.adapter.verifyEditor()
-  });
+  };
+  steps.push(editor);
   for (const video of prepared.videos) {
     if (video.title === undefined) continue;
     const title = video.title;
@@ -63,7 +64,7 @@ export function plan(prepared: Prepared, page: PageContext): Step[] {
       }
     });
   }
-  const fieldSteps: Step[] = fieldTargets(prepared.config).map((target) => ({
+  const fieldSteps: (Step & { group?: never })[] = fieldTargets(prepared.config).map((target) => ({
     id: target.field,
     role: 'target',
     capability: { field: target.field, value: target.value },
@@ -113,6 +114,22 @@ export function plan(prepared: Prepared, page: PageContext): Step[] {
         }
       : {})
   }));
+  if (restore) {
+    // A user edit only reopens the corresponding form fields. Verify unchanged
+    // prerequisites in place, without reapplying them or replaying media steps.
+    const needed = new Set(restore);
+    for (const step of fieldSteps.toReversed()) {
+      if (needed.has(step.id)) step.dependsOn.forEach((id) => needed.add(id));
+    }
+    return [
+      { ...editor, dependsOn: [] },
+      ...fieldSteps
+        .filter((step) => needed.has(step.id))
+        .map((step) =>
+          restore.has(step.id) ? step : { ...step, execute: async () => {}, repair: undefined }
+        )
+    ];
+  }
   steps.push(...fieldSteps.filter((step) => step.id !== 'info.tags'));
   const coverGroup: StepGroup = {
     id: 'covers',

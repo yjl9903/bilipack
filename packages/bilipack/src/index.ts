@@ -7,3 +7,5 @@ export * from './config/srt';
 export * from './paths';
 
 export * from './diagnostics';
+
+export * from './config/patch';
