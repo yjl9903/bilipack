@@ -180,7 +180,13 @@ export default defineConfig({
 
 ## 5. 目录读取与配置校验
 
-目录入口的用户点击直接触发文件选择。优先用 `showDirectoryPicker` 只读打开目录，拖入时尝试取得目录句柄，仅保留根配置文件句柄供手动写回。不支持时用 `webkitdirectory` 获取 `FileList`，依据 `webkitRelativePath` 去掉共同的所选根目录，建立相对路径索引。浏览器提供的是用户选中的文件对象，不是可任意读取磁盘的绝对路径。[目录选择 API](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/webkitdirectory) · [文件写入与授权](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access)
+开发和真页验证需要测试写回时，将视频包放在「视频」下的独立子目录。Windows Edge 会拒绝通过 `showDirectoryPicker` 打开用户主目录直属的点目录及其子目录，例如 `%USERPROFILE%\.lody` 下的工作树。即使包内没有系统文件，也可能提示「包含系统文件」。可用该路径验证兼容导入，具体环境和对照结果见 [Edge 目录选择核查](../reference/bilibili-upload.md#2026-12-29-edge-目录选择核查)。
+
+目录入口的用户点击直接触发文件选择。优先用 `showDirectoryPicker` 只读打开目录，拖入时尝试取得目录句柄，仅保留根配置文件句柄供手动写回。浏览器拒绝目录与用户取消都可能返回 [AbortError](https://developer.mozilla.org/en-US/docs/Web/API/Window/showDirectoryPicker#exceptions)，此时结束选择，不自动弹出第二个对话框。
+
+上传区和浮窗均保留单一入口。句柄选择取消或拒绝后，同一稿件下次点击时自动用 [webkitdirectory](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/webkitdirectory) 获取 `FileList`，依据 `webkitRelativePath` 去掉共同的所选根目录，建立相对路径索引。该重试只生效一次，切换稿件、清除选择或拖入目录时清除。浏览器不支持句柄选择时始终用文件列表。读取已选目录或校验失败仍按原流程报告。验收覆盖取消后同一按钮重试、上传与比对、忙碌期间防重复、取消清理、无句柄时的写回提示和再次选择恢复[写回能力](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access)。
+
+未取得配置文件句柄时，悬停或聚焦「写回本地」应显示[只读提示](read-only-import.png)，页面操作仍按比对结果启用。
 
 初次比对使用「写入页面」。填写后修改表单时，按钮切换为「还原页面」，悬停提示列出可还原的字段。点击后，controller 根据实时差异构造待恢复的配置字段集合，plan 保留编辑器检查、所需前置核验和这些目标。跳过全部素材操作，将本次结果合并回原记录。
 
