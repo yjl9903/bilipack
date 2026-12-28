@@ -127,6 +127,65 @@ const cover = section({
   return { mode: value.mode, wide_file: value.wide_file, standard_file: value.standard_file };
 });
 
+const staffRole = z.enum(
+  [
+    '参演',
+    '策划',
+    '设计',
+    '配音',
+    '后期',
+    '调音',
+    '剪辑',
+    '视频制作',
+    '填词',
+    '作词',
+    '作曲',
+    '编曲',
+    '演唱',
+    '混音',
+    '曲绘',
+    '调教',
+    '合剪',
+    '导演',
+    '编剧',
+    '主演',
+    '封面设计',
+    '文案',
+    '合舞',
+    '舞者',
+    '摄影',
+    '字幕',
+    '渲染',
+    '模型',
+    '动作',
+    '调校',
+    '演奏',
+    '母带',
+    '手工制作',
+    '研发',
+    '编舞'
+  ],
+  { error: '请填写联合投稿菜单中的完整职能名称，例如「字幕」或「剪辑」' }
+);
+
+const staff = z
+  .array(
+    section({
+      mid: z.int({ error: '参与者 MID 必须是安全整数' }).positive('参与者 MID 必须为正数'),
+      role: staffRole
+    }),
+    { error: '必须使用 [[staff]] 数组' }
+  )
+  .max(10, '联合投稿最多添加 10 名参与者')
+  .superRefine((members, ctx) => {
+    const seen = new Set<number>();
+    members.forEach(({ mid }, index) => {
+      if (seen.has(mid))
+        ctx.addIssue({ code: 'custom', path: [index, 'mid'], message: '参与者 MID 重复' });
+      seen.add(mid);
+    });
+  });
+
 const subtitles = z
   .array(
     section({
@@ -299,6 +358,8 @@ export const configSchema = section({
     /** 是否开启精选评论。 */
     selected_comments: boolean.optional()
   }).optional(),
+  /** 联合投稿参与者，按署名顺序填写，不含投稿人。省略或空列表保留原状。 */
+  staff: staff.optional(),
   /** 可选字幕列表，以 [[subtitles]] 编写；省略或空列表不操作字幕，未列出的语言保持原状。 */
   subtitles: subtitles.optional()
 }).superRefine((value, ctx) => {

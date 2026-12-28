@@ -27,6 +27,8 @@ export function fakeAdapter(overrides: Partial<PageAdapter> = {}): PageAdapter {
       actual: values.get(t.field),
       message: 'readback'
     }),
+    applyStaff: vi.fn(async () => {}),
+    verifyStaff: vi.fn(async () => ({ matches: true, message: 'readback' })),
     readVideo: (part) => ({
       title: String(values.get(`videos.${part}.title`) ?? ''),
       state: adapter.context().video

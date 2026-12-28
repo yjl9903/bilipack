@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { progressLabel } from '../../src/panel/labels';
+import { progressLabel, resultName } from '../../src/panel/labels';
+
+it('identifies staff by MID and points configuration errors to the participant number', () => {
+  expect(resultName('staff.2')).toBe('联合投稿 · MID 2');
+  expect(resultName('staff[0].role')).toBe('参与者 1 · 职能');
+  expect(resultName('staff[1].mid')).toBe('参与者 2 · MID');
+  expect(progressLabel({ phase: 'verify', id: 'staff.123' })).toContain('联合投稿 · MID 123');
+});
 
 it.each([
   ['execute', '正在执行：good'],

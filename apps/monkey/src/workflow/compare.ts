@@ -9,9 +9,23 @@ export async function compare(
   onProgress: (results: Result[], currentStep: Progress) => void
 ): Promise<Result[]> {
   const { adapter, prepared, signal, page } = context;
-  const targets = fieldTargets(prepared.config);
+  const members = prepared.config.staff ?? [];
+  const targets = [
+    ...fieldTargets(prepared.config).map((target) => ({
+      id: target.field,
+      capability: target,
+      value: target.value,
+      verify: () => adapter.verifyField(target, signal, page)
+    })),
+    ...members.map((member, index) => ({
+      id: `staff.${member.mid}`,
+      capability: { field: 'staff', value: index },
+      value: member.role,
+      verify: () => adapter.verifyStaff({ ...member, index }, signal, page)
+    }))
+  ];
   const fieldResults: Result[] = targets.map((target) => ({
-    id: target.field,
+    id: target.id,
     role: 'target',
     status: 'pending',
     expected: target.value,
@@ -42,8 +56,8 @@ export async function compare(
     const result = fieldResults[index];
     result.status = 'verifying';
     result.message = '正在读取当前值';
-    notify({ phase: 'compare', id: target.field });
-    const capability = adapter.capability(target.field, target.value);
+    notify({ phase: 'compare', id: target.id });
+    const capability = adapter.capability(target.capability.field, target.capability.value);
     if (!capability.available) {
       Object.assign(result, {
         status: 'skipped',
@@ -52,12 +66,13 @@ export async function compare(
       });
     } else {
       try {
-        const evidence = await adapter.verifyField(target, signal, page);
+        const evidence = await target.verify();
         assert();
         Object.assign(result, {
           status: evidence.matches
             ? 'verified'
-            : evidence.actual === target.value
+            : evidence.actual === target.value ||
+                (target.capability.field === 'staff' && evidence.actual === undefined)
               ? 'unverified'
               : 'different',
           actual: evidence.actual,
@@ -74,7 +89,7 @@ export async function compare(
         });
       }
     }
-    notify({ phase: 'compare', id: target.field });
+    notify({ phase: 'compare', id: target.id });
   }
   for (const video of prepared.videos) {
     if (video.title === undefined) continue;

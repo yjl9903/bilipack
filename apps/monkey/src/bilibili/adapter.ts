@@ -8,6 +8,7 @@ import { selectors } from './selectors';
 import { unique, visible, one } from './controls';
 import { createFields, inMoreSettings, interactionField, matches } from './fields';
 import { createCover } from './cover';
+import { createStaff } from './staff';
 import { createSubtitles, subtitleLanguage } from './subtitles';
 import { createOperation, waitFor, click, writeText, captureFileInput } from './operation';
 import { createVideoReader } from './videos';
@@ -19,6 +20,7 @@ export function createBilibiliAdapter(
 ): PageAdapter & { entry: UploadEntry } {
   const fields = createFields(doc);
   const covers = createCover(doc);
+  const staff = createStaff(doc, fields.expand);
   const subtitles = createSubtitles(doc, fields.expand);
   const editorReady = () => {
     const page = readContext();
@@ -56,13 +58,15 @@ export function createBilibiliAdapter(
       };
     if (field === 'videos.title') return { available: true };
     if (field === 'cover') return { available: true };
-    if (['info.source', 'info.topic', 'display.watermark'].includes(field)) {
+    if (['info.source', 'info.topic', 'display.watermark', 'staff'].includes(field)) {
       let declaration: unknown;
       try {
         declaration = fields.read('info.declaration');
       } catch {
         // An unavailable editor is not evidence that a declaration hides a field.
       }
+      if (field === 'staff' && declaration === '内容为转载')
+        return { available: false, reason: '当前创作声明为转载，不支持联合投稿' };
       if (
         declaration === '内容为转载' &&
         (field === 'info.topic' || (field === 'display.watermark' && value !== false))
@@ -83,6 +87,10 @@ export function createBilibiliAdapter(
       new URL((page ?? readContext()).identity, 'https://member.bilibili.com').searchParams.get(
         'type'
       ) === 'edit';
+    if (field === 'staff')
+      return editing
+        ? { available: false, reason: '已发布稿件的联合投稿尚未接入，请手动核对参与者' }
+        : staff.capability(typeof value === 'number' ? value : 0);
     if (editing && ['publish.scheduled', 'publish.at'].includes(field))
       return {
         available: false,
@@ -214,6 +222,23 @@ export function createBilibiliAdapter(
     observeInteractions: (before, after) =>
       observeInteractions(doc, selectors.form, interactionField, before, after),
     verifyField,
+    async applyStaff(target, signal, page) {
+      const operation = createOperation(readContext, page, signal);
+      operation.check();
+      const cap = capability('staff', target.index, page);
+      if (!cap.available) throw new Error(cap.reason);
+      await staff.apply(target, operation);
+      operation.check();
+    },
+    async verifyStaff(target, signal, page) {
+      const operation = createOperation(readContext, page, signal);
+      operation.check();
+      const cap = capability('staff', target.index, page);
+      if (!cap.available) return { matches: false, message: cap.reason! };
+      const evidence = await staff.verify(target, operation);
+      operation.check();
+      return evidence;
+    },
     async applyField(target, signal, page) {
       const operation = createOperation(readContext, page, signal);
       operation.check();

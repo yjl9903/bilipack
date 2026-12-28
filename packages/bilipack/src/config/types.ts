@@ -3,6 +3,7 @@ import type { configSchema, positionSchema } from './schema';
 
 export type Position = z.infer<typeof positionSchema>;
 export type Config = z.infer<typeof configSchema>;
+export type StaffMember = NonNullable<Config['staff']>[number];
 
 const fieldGroups = [
   'info',

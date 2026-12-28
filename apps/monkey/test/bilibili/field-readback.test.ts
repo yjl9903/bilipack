@@ -16,6 +16,10 @@ vi.mock('../../src/bilibili/fields', async (original) => ({
 
 beforeEach(() => vi.resetAllMocks());
 
+vi.mock('../../src/bilibili/staff', () => ({
+  createStaff: () => ({ capability: () => ({ available: true }) })
+}));
+
 function capabilityAdapter(editing = false) {
   const page: PageContext = {
     target: true,
@@ -57,6 +61,7 @@ it('exposes verified fields while preserving edit-page restrictions', () => {
   for (const field of [
     'publish.at',
     'publish.scheduled',
+    'staff',
     'subtitles',
     'interaction.comments',
     'interaction.danmaku',
@@ -80,6 +85,7 @@ it.each([
     const reprint = declaration === '内容为转载';
     expect(adapter.capability('info.source').available).toBe(reprint);
     expect(adapter.capability('info.topic', '').available).toBe(!reprint);
+    expect(adapter.capability('staff').available).toBe(!reprint);
     for (const value of [true, false])
       expect(adapter.capability('display.watermark', value).available).toBe(!reprint || !value);
     expect(adapter.capability('commercial.enabled', true).available).toBe(true);

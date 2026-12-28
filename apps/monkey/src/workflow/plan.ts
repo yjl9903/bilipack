@@ -149,6 +149,22 @@ export function plan(prepared: Prepared, page: PageContext, restore?: ReadonlySe
       verify: (c) => c.adapter.verifyCover(cover.ratio, c.signal, c.page)
     });
   steps.push(...fieldSteps.filter((step) => step.id === 'info.tags'));
+  const members = prepared.config.staff ?? [];
+  for (const [index, member] of members.entries()) {
+    const target = { ...member, index };
+    const dependsOn = ['editor.ready'];
+    if (prepared.config.info?.declaration !== undefined) dependsOn.push('info.declaration');
+    if (index) dependsOn.push(`staff.${members[index - 1].mid}`);
+    steps.push({
+      id: `staff.${member.mid}`,
+      role: 'target',
+      capability: { field: 'staff', value: index },
+      dependsOn,
+      expected: member.role,
+      execute: (c) => c.adapter.applyStaff(target, c.signal, c.page),
+      verify: (c) => c.adapter.verifyStaff(target, c.signal, c.page)
+    });
+  }
   for (const s of prepared.subtitles)
     steps.push({
       id: count > 1 ? `subtitles.P${s.part}.${s.language}` : `subtitles.${s.language}`,

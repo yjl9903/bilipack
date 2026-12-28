@@ -5,6 +5,7 @@ import type { Progress, Status } from '../workflow/types';
 const labels: Record<string, string> = {
   video: '视频',
   cover: '封面',
+  staff: '联合投稿',
   'video.upload': '选择视频',
   'editor.ready': '投稿表单',
   'video.ready': '视频上传状态',
@@ -39,6 +40,13 @@ const labels: Record<string, string> = {
 };
 
 export function resultName(id: string): string {
+  if (id.startsWith('staff.')) return `联合投稿 · MID ${id.slice(6)}`;
+  const participant = /^staff\[(\d+)\](?:\.(.+))?$/.exec(id);
+  if (participant) {
+    const [, index, key] = participant;
+    const caption = key === 'role' ? '职能' : key === 'mid' ? 'MID' : key;
+    return `参与者 ${Number(index) + 1} · ${caption ?? '联合投稿'}`;
+  }
   const video = /^videos\.(\d+)\.(upload|ready|title)$/.exec(id);
   if (video)
     return `P${video[1]} ${video[2] === 'title' ? '名称' : video[2] === 'upload' ? '选择视频' : '上传状态'}`;
@@ -77,7 +85,7 @@ const names: Record<string, string> = {
   'publish.at': '填写发布时间'
 };
 function stepName(id: string): string {
-  if (id.startsWith('videos.')) return resultName(id);
+  if (id.startsWith('videos.') || id.startsWith('staff.')) return resultName(id);
   if (id.startsWith('cover.')) return `设置${resultName(id)}`;
   if (id.startsWith('subtitles.')) return `上传 ${id.slice(10)} 字幕`;
   return names[id] ?? id;

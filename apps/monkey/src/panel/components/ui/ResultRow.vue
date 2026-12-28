@@ -79,6 +79,7 @@ function textTokens(text: string) {
   return tokens;
 }
 const choice = computed(() =>
+  props.result.id.startsWith('staff.') ||
   ['info.declaration', 'info.category', 'info.topic', 'publish.collection', 'publish.at', 'display.visibility'].includes(props.result.id)
 );
 const booleanField = computed(() =>
@@ -119,7 +120,7 @@ const values = computed(() => {
   const { id, actual, expected } = props.result;
   // Attachment names and workflow checkpoints are not comparable form values.
   if (
-    (!/^(info|publish|display|rights|commercial|media|interaction)\./.test(id) &&
+    (!/^(info|publish|display|rights|commercial|media|interaction|staff)\./.test(id) &&
       !/^videos\.\d+\.title$/.test(id) &&
       !isCoverPosition(id)) ||
     actual === undefined ||

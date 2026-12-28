@@ -212,6 +212,27 @@ collection = "我的创作日记"
 | `media.dolby_audio` | 开启杜比音效 | `true` |
 | `media.hires_audio` | 开启 Hi-Res 无损音质 | `true` |
 
+#### 联合投稿
+
+发布自制视频时，可以邀请最多 10 位 UP 主联合投稿。按署名顺序为每人写一个 `[[staff]]`，不用填写你自己。
+
+```toml
+[[staff]]
+mid = 123456
+role = "字幕"
+
+[[staff]]
+mid = 654321
+role = "剪辑"
+```
+
+- `mid` 填对方的 UID。打开对方的个人空间，复制网址中 `space.bilibili.com/` 后面的数字，替换示例中的号码。每人只填一次。
+- `role` 填投稿页「联合投稿」里可选的职能名称。这里的「字幕」用于署名，上传字幕文件请看[字幕](#字幕)。
+
+投稿前，到「更多设置 → 视频元素 → 联合投稿」核对昵称、职能和署名顺序。如果已有参与者的职能或顺序与清单不符，Bilipack 会停止添加，保留原名单。请在页面上手动调整。
+
+转载或编辑已发布的稿件时，Bilipack 会跳过联合投稿。「写回本地」不会更新参与者名单。合作生效条件见 B 站的[联合投稿创作公约](https://www.bilibili.com/blackboard/activity-hezuogongyue.html)。
+
 #### 字幕
 
 每份字幕使用一个 `[[subtitles]]` 区块：

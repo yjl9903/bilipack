@@ -12,6 +12,41 @@ function diagnostics(source: string): Diagnostic[] {
 }
 
 describe('configuration schema contracts', () => {
+  it('keeps staff in credit order and outside ordinary field edits', () => {
+    const config = parseConfig(
+      '[[staff]]\nmid=1234567890123456\nrole="字幕"\n[[staff]]\nmid=2\nrole="剪辑"'
+    );
+    expect(config.staff).toEqual([
+      { mid: 1234567890123456, role: '字幕' },
+      { mid: 2, role: '剪辑' }
+    ]);
+    expect(fieldTargets(config)).toEqual([]);
+    expect(parseConfig('staff=[]').staff).toEqual([]);
+  });
+
+  it.each([
+    ['[staff]\nmid=1\nrole="字幕"', 'staff'],
+    ['[[staff]]\nrole="字幕"', 'staff[0].mid'],
+    ['[[staff]]\nmid=2', 'staff[0].role'],
+    ['[[staff]]\nmid=2\nrole="翻译"', 'staff[0].role'],
+    ['[[staff]]\nmid=2\nrole="字幕"\nuid=2', 'staff[0].uid'],
+    ['[[staff]]\nmid=2\nrole="字幕"\n[[staff]]\nmid=2\nrole="后期"', 'staff[1].mid'],
+    ...['0', '-1', '1.5', '"2"', '9007199254740992.0'].map((mid) => [
+      `[[staff]]\nmid=${mid}\nrole="字幕"`,
+      'staff[0].mid'
+    ])
+  ])('diagnoses invalid participants in %s', (source, field) => {
+    expect(diagnostics(source)).toContainEqual(expect.objectContaining({ field }));
+  });
+
+  it('allows ten participants but rejects an eleventh', () => {
+    const members = Array.from({ length: 11 }, (_, i) => `[[staff]]\nmid=${i + 1}\nrole="参演"`);
+    expect(parseConfig(members.slice(0, 10).join('\n')).staff).toHaveLength(10);
+    expect(diagnostics(members.join('\n'))).toContainEqual(
+      expect.objectContaining({ field: 'staff' })
+    );
+  });
+
   it('keeps the category absent until the upload context is known', () => {
     expect(parseConfig('[info]').info).not.toHaveProperty('category');
     for (const category of ['音乐', '人工智能', 'vlog', '生活经验'])

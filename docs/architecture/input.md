@@ -27,6 +27,8 @@ export type Config = z.infer<typeof configSchema>;
 
 配置非空 `publish.collection` 时，schema 为省略的 `collection_update_push` 补充 true，显式 false 保留；未配置合集不产生该默认值，推送字段与缺少或清空合集的组合在输入阶段拒绝。
 
+`Config.staff` 保存有序的参与者列表。schema 校验人数、职能与唯一正整数 MID。省略或空列表不产生目标。成员的身份和次序需要联合核对，独立于 `fieldTargets` 和普通字段写回。
+
 这里得到的是有效配置，还不是可用附件，更不代表平台已支持所有字段。
 
 显式配置转载声明时，schema 要求同时提供非空 `info.source`；显式非转载声明与来源字段的组合被拒绝。单独配置来源允许用于已有转载表单，是否可操作由平台适配器判断，不自动补充声明。

@@ -1,5 +1,5 @@
 import type { AttachmentEdit, AttachmentWatch } from './attachments';
-import type { CoverPositionField, FieldTarget, Position } from 'bilipack';
+import type { CoverPositionField, FieldTarget, Position, StaffMember } from 'bilipack';
 import type { CoverImage } from '../input/types';
 export type CoverReadings = Partial<Record<CoverPositionField, Position | string>>;
 export type VideoState = 'absent' | 'uploading' | 'ready' | 'failed' | 'unknown';
@@ -34,6 +34,10 @@ export interface Capability {
   available: boolean;
   reason?: string;
 }
+/** Zero-based position among participants, excluding the uploader. */
+export interface StaffTarget extends StaffMember {
+  index: number;
+}
 /** No generic click/submit API. All operations are scoped to a specific target. */
 export interface PageAdapter {
   context(): PageContext;
@@ -58,6 +62,8 @@ export interface PageAdapter {
   readField(field: string): unknown;
   applyField(target: FieldTarget, signal: AbortSignal, page: PageContext): Promise<void>;
   verifyField(target: FieldTarget, signal: AbortSignal, page: PageContext): Promise<Evidence>;
+  applyStaff(target: StaffTarget, signal: AbortSignal, page: PageContext): Promise<void>;
+  verifyStaff(target: StaffTarget, signal: AbortSignal, page: PageContext): Promise<Evidence>;
   readVideo(part: number): { title: string; state: VideoState };
   renameVideo(part: number, title: string, signal: AbortSignal, page: PageContext): Promise<void>;
   uploadVideos(files: readonly File[], signal: AbortSignal, page: PageContext): Promise<void>;
