@@ -40,6 +40,7 @@ export function createController(adapter: PageAdapter) {
   const listeners = new Set<(state: ViewState) => void>();
   let retryResults: readonly Result[] | undefined;
   let pendingPanelUpload: PageContext | undefined;
+  let fileListRetry: PageContext | undefined;
   let positions: CoverReadings = {};
   let attachmentEdits: AttachmentEdit[] = [];
   const restorable = () =>
@@ -413,6 +414,7 @@ export function createController(adapter: PageAdapter) {
       };
     },
     updatePage(page: PageContext) {
+      if (fileListRetry && !matchesContext(fileListRetry, page)) fileListRetry = undefined;
       if (session && !localPageValid(page)) invalidateLocal(page);
       const panelVisible = page.target && (page.submissionWaiting || page.editor);
       const enteringEditor = panelVisible && !state.panelVisible;
@@ -458,6 +460,7 @@ export function createController(adapter: PageAdapter) {
     clearSelection() {
       // Clearing the local selection is not a stop action and never resets the native form.
       if (state.busy || state.local?.saving || disposed) return;
+      fileListRetry = undefined;
       resetLocal();
       handle = undefined;
       if (prepared) releaseCovers(prepared.covers);
@@ -487,9 +490,14 @@ export function createController(adapter: PageAdapter) {
         currentStep: { phase: source ? 'drop' : 'pick' }
       });
       try {
-        const selection = (source ?? pickDirectory)(signal); // Keep native picker in the click gesture.
-        const files = await selection;
+        const useFileList = !!fileListRetry && matchesContext(fileListRetry, bound);
+        fileListRetry = undefined;
+        const files = await (source ? source(signal) : pickDirectory(signal, useFileList));
         if (!files || signal.aborted) return;
+        if (files === 'retry-with-files') {
+          fileListRetry = bound;
+          return;
+        }
         resetLocal();
         handle = undefined;
         if (prepared) releaseCovers(prepared.covers);

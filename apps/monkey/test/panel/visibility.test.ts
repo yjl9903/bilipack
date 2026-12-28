@@ -58,6 +58,33 @@ function setup() {
   return { host, adapter, controller, update, changePage };
 }
 
+it('uses a file list on the next upload click after the handle picker is dismissed', async () => {
+  const picker = vi.fn().mockRejectedValue(new DOMException('Cancelled', 'AbortError'));
+  vi.stubGlobal('showDirectoryPicker', picker);
+  const { adapter, controller, changePage } = setup();
+  let state!: ViewState;
+  controller.subscribe((value) => (state = value));
+  const entry = document.querySelector<HTMLButtonElement>('#bilipack-directory-entry')!;
+  expect(document.querySelectorAll('#bilipack-upload-section button')).toHaveLength(2);
+  entry.click();
+  expect(entry.disabled).toBe(true);
+  await vi.waitFor(() => expect(entry.disabled).toBe(false));
+  expect(HTMLInputElement.prototype.click).not.toHaveBeenCalled();
+  expect(adapter.uploadVideos).not.toHaveBeenCalled();
+  adapter.uploadVideos = vi.fn(async () => {
+    changePage({ count: 1, video: 'ready', editor: true });
+  });
+  entry.click();
+  expect(HTMLInputElement.prototype.click).toHaveBeenCalledOnce();
+  expect(state.currentStep?.phase).toBe('pick');
+  expect(entry.disabled).toBe(true);
+  await vi.waitFor(() => expect(state.panelStatus).toBe('completed'));
+  expect(picker).toHaveBeenCalledOnce();
+  expect(adapter.uploadVideos).toHaveBeenCalledOnce();
+  expect(state.local?.direct).toBe(false);
+  expect(document.querySelector('input[type=file]')).toBeNull();
+});
+
 it('hides the launcher on the upload page, expands the controlled editor once, and shows activity when collapsed', async () => {
   const { host, adapter, controller, update } = setup();
   expect(host.querySelector('.floating-panel')).toBeNull();

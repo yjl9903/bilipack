@@ -27,6 +27,39 @@ async function mountApp(adapter = fakeAdapter()) {
   return { host, controller };
 }
 
+it('retries from the same button and explains why file-list imports cannot write back', async () => {
+  const picker = vi.fn().mockRejectedValue(new DOMException('Cancelled', 'AbortError'));
+  vi.stubGlobal('showDirectoryPicker', picker);
+  const { host } = await mountApp();
+  const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+    this: HTMLInputElement
+  ) {
+    expect(this.webkitdirectory).toBe(true);
+    Object.defineProperty(this, 'files', {
+      value: [file('测试/bilipack.toml', '[info]\ntitle="测试"')]
+    });
+    this.dispatchEvent(new Event('change'));
+  });
+  const entry = host.querySelector<HTMLButtonElement>('.directory-upload')!;
+  expect(host.querySelectorAll('.upload-directory-card button')).toHaveLength(1);
+  entry.click();
+  await nextTick();
+  await vi.waitFor(() => expect(entry.disabled).toBe(false));
+  expect(click).not.toHaveBeenCalled();
+  entry.click();
+  expect(click).toHaveBeenCalledOnce();
+  expect(picker).toHaveBeenCalledOnce();
+  await vi.waitFor(() =>
+    expect(host.querySelector('.summary-message')?.textContent).toContain('比对完成')
+  );
+  const save = host.querySelector<HTMLButtonElement>('.save-local')!;
+  expect(save.disabled).toBe(true);
+  save.parentElement!.dispatchEvent(new MouseEvent('mouseenter'));
+  await nextTick();
+  expect(host.querySelector('[role="tooltip"]')?.textContent).toContain('只读文件，无法写回');
+  expect(host.querySelector<HTMLButtonElement>('.write-configuration')!.disabled).toBe(false);
+});
+
 it('switches title to the selected directory, separates tabs and removes selection', async () => {
   const { host } = await mountApp();
   expect(host.querySelector('.panel-title')?.textContent?.trim()).toBe('选择 Bilipack 目录');
@@ -253,7 +286,7 @@ it('keeps the local write action disabled without a file handle while edits rema
   expect(host.textContent).not.toContain('下载副本');
   button.closest<HTMLElement>('.write-action')!.focus();
   await nextTick();
-  expect(host.querySelector('[role="tooltip"]')?.textContent).toContain('重新选择目录');
+  expect(host.querySelector('[role="tooltip"]')?.textContent).toContain('无法写回 bilipack.toml');
   const save = vi.spyOn(controller, 'saveLocal');
   button.click();
   await nextTick();

@@ -2,6 +2,18 @@
 
 核查时间：2026-10-04～05（Edge）、2026-10-19（Chrome）、2026-10-22（Edge）、2026-11-05、2026-12-28（Chrome）。来源为真实页面的观察与交互核查（含 Tampermonkey 开发脚本），不是平台官方规范。以下结论限于观察到的账号、路由和页面版本；页面结构与权限变化后需重新核查。
 
+## 2026-12-29 Edge 目录选择核查
+
+Windows 上的 Edge 159.0.4402.72，使用原生窗口可访问性树和浏览器对话框核查。已登录的[新投稿页](https://member.bilibili.com/platform/upload/video/frame)上，用户截图显示选择工作树内的视频包时浏览器提示「无法打开此文件夹」「包含系统文件」。将同一包的配置、视频和封面复制到用户「视频」下的独立子目录后，已安装的脚本（版本未核实）可通过默认入口导入，页面显示视频上传进度。
+
+在同一浏览器的本机测试页用默认入口选择空目录。以用户主目录为起点，`.lody/测试目录` 和 `.测试目录/pack` 均被拒绝，`测试目录/pack` 和 `测试目录/.lody/pack` 均正常询问授权（测试目录名已简化）。结果符合 [Chromium 文件系统访问限制](https://chromium.googlesource.com/chromium/src.git/+/HEAD/chrome/browser/file_system_access/blocklist_policy.md)对主目录直属点目录及其子路径的保护规则。弹窗本身不能证明视频包内存在系统文件。
+
+另开本机测试页，使用本次修改的输入层直接选择原目录。[showDirectoryPicker](https://developer.mozilla.org/en-US/docs/Web/API/Window/showDirectoryPicker#exceptions) 复现相同提示，取消后选择 [webkitdirectory](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/webkitdirectory)，浏览器提示确认 3 个文件。确认后配置校验通过，可读取视频文件头并生成两种比例的封面预览，未取得配置文件句柄。此对照只覆盖本地读取，未用兼容入口向 B 站重复上传，也未验证本地写回。
+
+另用本机测试页对照选择器取消行为。直接取消和在受限目录提示中取消都返回 `AbortError`，错误文案相同。快速取消时紧接着调用文件输入框的 `showPicker()` 可以打开第二个对话框。在受限目录提示中等待约 5 秒再取消时，`navigator.userActivation.isActive` 为 `false`，调用 `showPicker()` 得到 `NotAllowedError`。不能依靠错误文案区分取消和目录限制，也不能保证异步重开选择器成功。
+
+用本地 controller 和模拟页面适配器复测单入口重试。在受限路径提示中取消后没有立即弹窗，再次点击同一按钮可通过文件列表读取该路径下的测试配置，完成比对并标记为只读。未向 B 站上传测试文件。
+
 ## 页面结构与视频状态
 
 | 场景 | 观察到的结构或行为 |

@@ -29,7 +29,7 @@ const saveDisabledReason = computed(() => {
   if (busy && panelStatus !== 'video-wait') return '请等待当前操作完成';
   if (panelStatus === 'interrupted') return '页面或稿件已变化，请重新选择目录';
   if (!local) return '请先完成目录比对';
-  if (!local.direct) return '未取得配置文件句柄，请重新选择目录';
+  if (!local.direct) return '浏览器仅提供了只读文件，无法写回 bilipack.toml。请重新选择目录并允许访问。';
   if (props.saveBlocked) return props.saveBlocked;
   if (!props.edits.length && props.state.attachmentChanges?.length) return '附件变化无法直接写回本地';
   if (!props.edits.length) return '暂无可写回的页面修改';

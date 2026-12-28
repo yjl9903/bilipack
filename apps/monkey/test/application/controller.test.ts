@@ -137,6 +137,54 @@ it('prevents overlapping imports and cleans up on route change', async () => {
   controller.dispose();
 });
 
+it('uses the file list only once, then allows importing with writeback again', async () => {
+  const picker = vi
+    .fn()
+    .mockRejectedValueOnce(new DOMException('', 'NotAllowedError'))
+    .mockResolvedValue({
+      name: 'pack',
+      async *values() {
+        yield {
+          kind: 'file',
+          name: 'bilipack.toml',
+          getFile: async () => new File(['[info]\ntitle="x"'], 'bilipack.toml')
+        };
+      }
+    });
+  vi.stubGlobal('showDirectoryPicker', picker);
+  const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+    this: HTMLInputElement
+  ) {
+    this.dispatchEvent(new Event('cancel'));
+  });
+  const controller = createTestController(fakeAdapter());
+  let state!: ViewState;
+  controller.subscribe((s) => (state = s));
+  await controller.importDirectory();
+  expect(click).not.toHaveBeenCalled();
+  await controller.importDirectory();
+  expect(click).toHaveBeenCalledOnce();
+  expect(state.directoryName).toBeNull();
+  await controller.importDirectory();
+  expect(picker).toHaveBeenCalledTimes(2);
+  expect(state.local?.direct).toBe(true);
+});
+
+it('does not carry a file-list retry to another page', async () => {
+  const picker = vi.fn().mockRejectedValue(new DOMException('', 'AbortError'));
+  vi.stubGlobal('showDirectoryPicker', picker);
+  const click = selectFiles([]);
+  const adapter = fakeAdapter();
+  const controller = createTestController(adapter);
+  await controller.importDirectory();
+  const page = { ...adapter.context(), generation: 2 };
+  adapter.context = () => page;
+  controller.updatePage(page);
+  await controller.importDirectory();
+  expect(picker).toHaveBeenCalledTimes(2);
+  expect(click).not.toHaveBeenCalled();
+});
+
 it('retains existing results if the next picker is cancelled', async () => {
   const click = selectFiles([file('p/bilipack.toml', '[info]\ntitle="x"')]);
   const adapter = fakeAdapter(),
