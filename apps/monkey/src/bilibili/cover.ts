@@ -1,20 +1,23 @@
+import { applyZoom, verifyZoom } from './crop-zoom';
+import { watchCoverDrawings } from './crop-drawing';
 import type { Position } from 'bilipack';
 import type { CoverImage } from '../input/types';
 import { one, visible } from './controls';
 import { captureDialogScroll } from './dialog';
 import { assignFile, waitFor as poll, click, type Operation } from './operation';
 import type { Evidence } from '../workflow/port';
-/** Drag from the native editor's centered, minimum-fit image to the requested crop. */
+/** Drag from the native editor's centered image to the requested crop. */
 export function coverPan(
   width: number,
   height: number,
   viewportWidth: number,
   viewportHeight: number,
-  [horizontal, vertical]: Position
+  [horizontal, vertical]: Position,
+  zoom = 1
 ) {
   if (![width, height, viewportWidth, viewportHeight].every((n) => Number.isFinite(n) && n > 0))
     throw new Error('无效原生封面裁剪尺寸');
-  const scale = Math.max(viewportWidth / width, viewportHeight / height);
+  const scale = Math.max(viewportWidth / width, viewportHeight / height) * zoom;
   return {
     x: ((50 - horizontal) / 100) * (width * scale - viewportWidth),
     y: ((50 - vertical) / 100) * (height * scale - viewportHeight)
@@ -100,72 +103,157 @@ export function createCover(doc: Document) {
       expectedSync = undefined;
       const single = files[0].source.mode === 'single';
       expectedSync = single;
-      let restoreScroll = await openCover(operation);
-      for (const [index, { ratio, source }] of files.entries()) {
-        stage = `激活 ${ratio} 封面槽位`;
-        const dialog = coverDialog();
-        // Single uses one synchronized source, dual uses independent sources.
-        const slot = get(`#editor_${id(ratio)}`, dialog);
-        const surface = get('canvas.upper-canvas', slot),
-          rect = surface.getBoundingClientRect();
-        for (const type of ['mousedown', 'mouseup', 'click'])
-          operation.write(() =>
-            surface.dispatchEvent(
-              new MouseEvent(type, {
+      const zooms = new Map<string, number>();
+      const drawings = files.some(({ source }) => (source.zoom ?? 1) > 1)
+        ? watchCoverDrawings(doc)
+        : undefined;
+      try {
+        let restoreScroll = await openCover(operation);
+        for (const [index, { ratio, source }] of files.entries()) {
+          stage = `激活 ${ratio} 封面槽位`;
+          const dialog = coverDialog();
+          // Single uses one synchronized source, dual uses independent sources.
+          const slot = get(`#editor_${id(ratio)}`, dialog);
+          const surface = get('canvas.upper-canvas', slot),
+            rect = surface.getBoundingClientRect();
+          for (const type of ['mousedown', 'mouseup', 'click'])
+            operation.write(() =>
+              surface.dispatchEvent(
+                new MouseEvent(type, {
+                  bubbles: true,
+                  cancelable: true,
+                  view: doc.defaultView,
+                  clientX: rect.x + rect.width / 2,
+                  clientY: rect.y + rect.height / 2,
+                  button: 0
+                })
+              )
+            );
+          await waitFor(
+            () => (slot.parentElement?.classList.contains('active') ? true : undefined),
+            operation
+          );
+          const sync = syncInput(ratio);
+          if (sync.checked !== single)
+            click(get(`.sync.ratio_${id(ratio)} .bcc-checkbox`, dialog), operation);
+          await waitFor(() => (syncInput(ratio).checked === single ? true : undefined), operation);
+          if (!single || index === 0) {
+            const beforeSources = new Set(
+              Array.from(dialog.querySelectorAll('img')).map((img) => img.src)
+            );
+            stage = `上传 ${ratio} 封面并读取画布`;
+            assignFile(
+              one(
+                Array.from(
+                  dialog.querySelectorAll<HTMLInputElement>(
+                    'input[type=file][accept="image/png, image/jpeg"]'
+                  )
+                ),
+                '封面文件'
+              ),
+              source.file,
+              operation
+            );
+            let last = '',
+              settled = Date.now();
+            await waitFor(
+              () => {
+                // A new preview URL proves this file's change event was accepted even
+                // when the user reimports the same image and its pixels are unchanged.
+                if (
+                  !Array.from(dialog.querySelectorAll('img')).some(
+                    (img) =>
+                      img.src.startsWith('blob:') && !beforeSources.has(img.src) && img.complete
+                  )
+                )
+                  return undefined;
+                try {
+                  const value = fingerprint(ratio);
+                  if (value !== last) {
+                    last = value;
+                    settled = Date.now();
+                  }
+                  return Date.now() - settled >= 300 ? true : undefined;
+                } catch {
+                  return undefined;
+                }
+              },
+              operation,
+              15_000
+            );
+          }
+          if (single || (source.zoom ?? 1) > 1 || source.position.some((n) => n !== 50)) {
+            const box = get('.crop-box-fixed', slot).getBoundingClientRect();
+            let zoom = 1;
+            if (drawings && (source.zoom ?? 1) > 1) {
+              stage = `设置 ${ratio} 封面缩放`;
+              zoom = await applyZoom(slot, source, drawings, operation);
+              zooms.set(ratio, zoom);
+            }
+            stage = `调整 ${ratio} 原图裁剪位置`;
+            const pan = coverPan(
+              source.width,
+              source.height,
+              box.width,
+              box.height,
+              source.position,
+              zoom
+            );
+            const x = box.x + box.width / 2,
+              y = box.y + box.height / 2;
+            for (const type of ['mousedown', 'mousemove', 'mouseup']) {
+              const clientX = x + (type === 'mousedown' ? 0 : pan.x);
+              const clientY = y + (type === 'mousedown' ? 0 : pan.y);
+              const event = new MouseEvent(type, {
                 bubbles: true,
                 cancelable: true,
                 view: doc.defaultView,
-                clientX: rect.x + rect.width / 2,
-                clientY: rect.y + rect.height / 2,
-                button: 0
-              })
-            )
-          );
-        await waitFor(
-          () => (slot.parentElement?.classList.contains('active') ? true : undefined),
-          operation
-        );
-        const sync = syncInput(ratio);
-        if (sync.checked !== single)
-          click(get(`.sync.ratio_${id(ratio)} .bcc-checkbox`, dialog), operation);
-        await waitFor(() => (syncInput(ratio).checked === single ? true : undefined), operation);
-        if (!single || index === 0) {
-          const beforeSources = new Set(
-            Array.from(dialog.querySelectorAll('img')).map((img) => img.src)
-          );
-          stage = `上传 ${ratio} 封面并读取画布`;
-          assignFile(
-            one(
-              Array.from(
-                dialog.querySelectorAll<HTMLInputElement>(
-                  'input[type=file][accept="image/png, image/jpeg"]'
-                )
-              ),
-              '封面文件'
-            ),
-            source.file,
-            operation
-          );
-          let last = '',
-            settled = Date.now();
-          await waitFor(
-            () => {
-              // A new preview URL proves this file's change event was accepted even
-              // when the user reimports the same image and its pixels are unchanged.
-              if (
-                !Array.from(dialog.querySelectorAll('img')).some(
-                  (img) =>
-                    img.src.startsWith('blob:') && !beforeSources.has(img.src) && img.complete
-                )
-              )
-                return undefined;
-              try {
+                buttons: type === 'mouseup' ? 0 : 1,
+                clientX,
+                clientY
+              });
+              Object.defineProperties(event, {
+                clientX: { value: clientX },
+                clientY: { value: clientY }
+              });
+              operation.write(() => (type === 'mousedown' ? surface : doc).dispatchEvent(event));
+            }
+            let last = '',
+              settled = Date.now();
+            await waitFor(
+              () => {
                 const value = fingerprint(ratio);
                 if (value !== last) {
                   last = value;
                   settled = Date.now();
                 }
                 return Date.now() - settled >= 300 ? true : undefined;
+              },
+              operation,
+              15_000
+            );
+          }
+        }
+        stage = '统一确认双比例封面';
+        click(get('.cover-editor-button .submit', coverDialog()), operation);
+        await waitFor(
+          () =>
+            !all('.cover-editor').length && all('.cover-module-main .cover-img').length === 1
+              ? true
+              : undefined,
+          operation,
+          30_000
+        );
+        await restoreScroll(operation);
+        // Reopen the locally confirmed form state. This is not evidence of a saved
+        // or published cover, or a pixel comparison with the requested source file.
+        restoreScroll = await openCover(operation);
+        for (const { ratio, source } of files) {
+          if (syncInput(ratio).checked !== expectedSync) throw new Error('封面同步状态未保持');
+          const actual = await waitFor(
+            () => {
+              try {
+                return fingerprint(ratio);
               } catch {
                 return undefined;
               }
@@ -173,98 +261,23 @@ export function createCover(doc: Document) {
             operation,
             15_000
           );
+          const zoom = zooms.get(ratio);
+          if (zoom && drawings) {
+            stage = `核对 ${ratio} 封面缩放和位置`;
+            await verifyZoom(
+              get(`#editor_${id(ratio)}`, coverDialog()),
+              source,
+              drawings,
+              zoom,
+              operation
+            );
+          }
+          covers.set(ratio, actual);
         }
-        if (source.mode === 'single') {
-          stage = `调整 ${ratio} 原图裁剪位置`;
-          const box = get('.crop-box-fixed', slot).getBoundingClientRect();
-          const pan = coverPan(source.width, source.height, box.width, box.height, source.position);
-          const x = box.x + box.width / 2,
-            y = box.y + box.height / 2;
-          operation.write(() =>
-            surface.dispatchEvent(
-              new MouseEvent('mousedown', {
-                bubbles: true,
-                cancelable: true,
-                view: doc.defaultView,
-                button: 0,
-                buttons: 1,
-                clientX: x,
-                clientY: y
-              })
-            )
-          );
-          operation.write(() =>
-            doc.dispatchEvent(
-              new MouseEvent('mousemove', {
-                bubbles: true,
-                cancelable: true,
-                view: doc.defaultView,
-                button: 0,
-                buttons: 1,
-                clientX: x + pan.x,
-                clientY: y + pan.y
-              })
-            )
-          );
-          operation.write(() =>
-            doc.dispatchEvent(
-              new MouseEvent('mouseup', {
-                bubbles: true,
-                cancelable: true,
-                view: doc.defaultView,
-                button: 0,
-                buttons: 0,
-                clientX: x + pan.x,
-                clientY: y + pan.y
-              })
-            )
-          );
-          let last = '',
-            settled = Date.now();
-          await waitFor(
-            () => {
-              const value = fingerprint(ratio);
-              if (value !== last) {
-                last = value;
-                settled = Date.now();
-              }
-              return Date.now() - settled >= 300 ? true : undefined;
-            },
-            operation,
-            15_000
-          );
-        }
+        await closeCover(operation, restoreScroll);
+      } finally {
+        drawings?.stop();
       }
-      stage = '统一确认双比例封面';
-      click(get('.cover-editor-button .submit', coverDialog()), operation);
-      await waitFor(
-        () =>
-          !all('.cover-editor').length && all('.cover-module-main .cover-img').length === 1
-            ? true
-            : undefined,
-        operation,
-        30_000
-      );
-      await restoreScroll(operation);
-      // Reopen the locally confirmed form state. This is not evidence of a saved
-      // or published cover, or a pixel comparison with the requested source file.
-      restoreScroll = await openCover(operation);
-      for (const { ratio } of files) {
-        if (syncInput(ratio).checked !== expectedSync) throw new Error('封面同步状态未保持');
-        const actual = await waitFor(
-          () => {
-            try {
-              return fingerprint(ratio);
-            } catch {
-              return undefined;
-            }
-          },
-          operation,
-          15_000
-        );
-        covers.set(ratio, actual);
-      }
-      await closeCover(operation, restoreScroll);
     },
     async verifyCover(ratio: '16:9' | '4:3', operation: Operation): Promise<Evidence> {
       const expected = covers.get(ratio);

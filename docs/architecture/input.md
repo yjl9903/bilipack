@@ -23,7 +23,7 @@ export type Position = z.infer<typeof positionSchema>;
 export type Config = z.infer<typeof configSchema>;
 ```
 
-可选字段不是默认填写整张表单：缺省表示保持现状，显式 `false`、空字符串和空列表仍表达关闭或清空的意图。封面的联合类型区分单原图加构图位置与独立双文件；字幕用 P 与语言关联素材路径。
+可选字段不是默认填写整张表单：缺省表示保持现状，显式 `false`、空字符串和空列表仍表达关闭或清空的意图。封面的联合类型区分共用原图与独立双文件，两种模式共享按比例设置的构图参数；字幕用 P 与语言关联素材路径。
 
 配置非空 `publish.collection` 时，schema 为省略的 `collection_update_push` 补充 true，显式 false 保留；未配置合集不产生该默认值，推送字段与缺少或清空合集的组合在输入阶段拒绝。
 
@@ -49,10 +49,13 @@ export type CoverSource = {
   file: File;
   width: number;
   height: number;
-} & ({ mode: 'single'; position: Position } | { mode: 'dual' });
+  mode: 'single' | 'dual';
+  position: Position;
+  zoom?: number;
+};
 ```
 
-`url` 支持目标预览：单图来自裁剪后的 PNG Blob，双图来自对应的原文件。准备结果不再携带独立预览文件；`source` 保留用于平台上传的原图及构图信息，单图必须携带裁剪位置，双图不携带位置。准备结果说明“准备使用什么”，不证明页面已接受附件。预览资源在替换输入或卸载时释放。
+`source` 保留平台上传使用的原图、裁剪位置和缩放倍数。两个比例分别取值，默认居中、1 倍。双图模式默认校验相应原图比例，明确提供位置或缩放时允许裁剪。`url` 用于目标预览，未裁剪的双图直接使用原文件，其余使用裁剪后的 PNG Blob。准备结果说明“准备使用什么”，不证明页面已接受附件。预览资源在替换输入或卸载时释放。
 
 ## 4. 交出稳定的 Prepared
 

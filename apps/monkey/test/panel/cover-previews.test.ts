@@ -23,7 +23,7 @@ it.each(['single', 'dual'] as const)(
             height: 900,
             ...(mode === 'single'
               ? { mode: 'single', position: [25, 75] as [number, number] }
-              : { mode: 'dual' })
+              : { mode: 'dual', position: [50, 50] as [number, number] })
           }
         }
       },
@@ -38,7 +38,7 @@ it.each(['single', 'dual'] as const)(
             height: 900,
             ...(mode === 'single'
               ? { mode: 'single', position: [65, 25] as [number, number] }
-              : { mode: 'dual' })
+              : { mode: 'dual', position: [50, 50] as [number, number] })
           }
         }
       }

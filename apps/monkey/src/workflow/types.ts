@@ -19,6 +19,7 @@ export interface Result {
   message: string;
   expected?: unknown;
   actual?: unknown;
+  cropZoom?: { expected: number; actual: number };
 }
 export interface RunContext {
   prepared: Prepared;

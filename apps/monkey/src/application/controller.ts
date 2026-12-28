@@ -3,7 +3,7 @@ import type { AttachmentEdit } from '../workflow/attachments';
 import { configHandle, writeLocal } from '../input/local';
 import { captureFields, checkFields, type LocalChange } from './writeback';
 import { previewSession, trackRunEdits, type EditHistory } from './run-edits';
-import { isCoverPosition, patchConfig, parseConfig, ValidationError } from 'bilipack';
+import { isCoverCrop, patchConfig, parseConfig, ValidationError } from 'bilipack';
 import {
   matchesContext,
   type CoverReadings,
@@ -47,7 +47,7 @@ export function createController(adapter: PageAdapter) {
     state.local?.current.changes.filter(
       (change) =>
         change.before !== undefined &&
-        !isCoverPosition(change.target.field) &&
+        !isCoverCrop(change.target.field) &&
         change.target.field !== 'rights.allow_recreation'
     ) ?? [];
   const publish = (patch: Partial<ViewState>) => {
@@ -125,15 +125,17 @@ export function createController(adapter: PageAdapter) {
         publish({ attachmentChanges: attachmentEdits.map(attachmentResult) });
       }
     );
-    const stopCovers =
-      input.config.cover?.mode === 'single'
-        ? adapter.observeCoverPositions?.(input.covers, (readings) => {
+    const stopCovers = input.config.cover
+      ? adapter.observeCoverPositions?.(
+          () => prepared?.covers ?? [],
+          (readings) => {
             if (session?.page !== pageBinding || attachmentEdits.some((e) => e.kind === 'cover'))
               return;
             positions = readings;
             refreshLocal();
-          })
-        : undefined;
+          }
+        )
+      : undefined;
     session = {
       page: pageBinding,
       baseline: new Map(),
@@ -228,10 +230,13 @@ export function createController(adapter: PageAdapter) {
       .filter((t) => fields?.includes(t.field));
     if (!targets.length && !undo) return;
     const affected = undo?.fields ?? targets.map((target) => target.field);
+    const savedCrops = positions;
     const previous = { raw: prepared.raw, baseline: new Map(binding.baseline), fields: affected };
     const check = () => {
       if (disposed || session !== binding || !localPageValid(adapter.context()))
         throw new Error('稿件已变化，请重新导入。');
+      if (targets.some((t) => isCoverCrop(t.field)) && positions !== savedCrops)
+        throw new Error('封面构图已变化，请核对后重试。');
       checkFields(adapter, targets, positions);
     };
     publish({
@@ -243,10 +248,21 @@ export function createController(adapter: PageAdapter) {
       const raw = undo?.raw ?? patchConfig(prepared.raw, targets);
       const config = parseConfig(raw);
       const cover = config.cover;
-      const source = prepared.covers[0]?.source;
+      const originals = prepared.covers;
       await writeLocal(handle, prepared.raw, raw, check, async () => {
-        if (cover?.mode === 'single' && affected.some(isCoverPosition)) {
-          crops = await prepareCovers(cover, new Map([[cover.file, source.file]]));
+        if (cover && affected.some(isCoverCrop)) {
+          const files = new Map(
+            originals.map(({ ratio, source }) => {
+              const path =
+                cover.mode === 'single'
+                  ? cover.file
+                  : ratio === '16:9'
+                    ? cover.wide_file
+                    : cover.standard_file;
+              return [path, source.file] as const;
+            })
+          );
+          crops = await prepareCovers(cover, files);
         }
       });
       if (session !== binding || disposed) return;

@@ -1,7 +1,8 @@
 import {
   fieldTargets,
-  isCoverPosition,
+  isCoverCrop,
   positionTargets,
+  zoomField,
   type Config,
   type DependentField,
   type FieldTarget,
@@ -144,7 +145,7 @@ export function captureFields(
       if (local.has(field)) results.push({ ...row, status: 'unverified', message });
     }
   }
-  for (const { field, value } of positionTargets(config)) {
+  for (const { field, value, zoom } of positionTargets(config)) {
     const actual = positions[field];
     if (actual === undefined) continue;
     local.set(field, value);
@@ -155,11 +156,16 @@ export function captureFields(
       continue;
     }
     values.set(field, actual);
-    const same = equal(actual, value);
+    const key = zoomField(field);
+    const actualZoom = positions[key] ?? zoom;
+    values.set(key, actualZoom);
+    local.set(key, zoom);
+    const same = equal(actual, value) && zoom === actualZoom;
     results.push({
       ...row,
       actual,
       status: same ? 'verified' : 'different',
+      cropZoom: { expected: zoom, actual: actualZoom },
       message: same ? '裁剪位置一致' : '裁剪位置有变化'
     });
   }
@@ -180,7 +186,7 @@ export function previewFields(
     // readable values are defaults, not edits. Never replace an existing baseline.
     if (!baseline.has(field)) baseline.set(field, value);
     const before = local.get(field);
-    if (isCoverPosition(field)) {
+    if (isCoverCrop(field)) {
       if (!equal(value, before)) pending.set(field, value);
     } else if (
       !equal(baseline.get(field), value) &&
@@ -246,8 +252,8 @@ export function checkFields(
   positions: CoverReadings = {}
 ) {
   for (const { field, value } of targets) {
-    if (isCoverPosition(field)) {
-      if (!equal(positions[field], value)) throw new Error('封面位置已变化，请核对后重试。');
+    if (isCoverCrop(field)) {
+      if (!equal(positions[field], value)) throw new Error('封面构图已变化，请核对后重试。');
       continue;
     }
     // Removed fields are no longer visible. The corresponding parent is

@@ -72,28 +72,31 @@ it('tracks a last removal, a later upload and additions per language without dup
   expect(changes).toEqual([{ ...zh, action: 'removed' }]);
 });
 
-it('keeps a crop separate from cover changes and ignores an unavailable slot', () => {
-  const notify = vi.fn();
-  const cover = trackCover('single', notify);
-  cover.read('initial');
-  cover.confirm(false);
-  cover.read(undefined);
-  cover.read('cropped');
-  cover.confirm(true);
-  cover.reset();
-  cover.read('cropped');
-  expect(notify).not.toHaveBeenCalled();
-  cover.confirm(true);
-  cover.read('file');
-  cover.read('file');
-  cover.read('recommended');
-  cover.read(null);
-  expect(notify.mock.calls).toEqual([
-    [{ kind: 'cover', action: 'replaced' }],
-    [{ kind: 'cover', action: 'changed' }],
-    [{ kind: 'cover', action: 'removed' }]
-  ]);
-});
+it.each(['single', 'dual'] as const)(
+  'keeps a %s crop separate from cover changes and ignores an unavailable slot',
+  (mode) => {
+    const notify = vi.fn();
+    const cover = trackCover(mode, notify);
+    cover.read('initial');
+    cover.confirm(false);
+    cover.read(undefined);
+    cover.read('cropped');
+    cover.confirm(true);
+    cover.reset();
+    cover.read('cropped');
+    expect(notify).not.toHaveBeenCalled();
+    cover.confirm(true);
+    cover.read('file');
+    cover.read('file');
+    cover.read('recommended');
+    cover.read(null);
+    expect(notify.mock.calls).toEqual([
+      [{ kind: 'cover', action: 'replaced' }],
+      [{ kind: 'cover', action: 'changed' }],
+      [{ kind: 'cover', action: 'removed' }]
+    ]);
+  }
+);
 
 it('ignores automatic recommendations for an unconfigured cover but detects confirmed changes', () => {
   const notify = vi.fn();

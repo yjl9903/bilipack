@@ -297,9 +297,9 @@ extra = false
     ['[cover]\nmode="other"', 'cover.mode', '只支持 single 或 dual'],
     ['[cover]\nfile="a"\nstandard_file="b"', 'cover', '单图与双图字段不能混用'],
     [
-      '[cover]\nmode="dual"\nwide_file="a"\nstandard_file="b"\nwide_position=[0,100]',
+      '[cover]\nmode="dual"\nwide_file="a"\nstandard_file="b"\nfile="c"',
       'cover',
-      '双图不能使用单图或裁剪位置字段'
+      '单图与双图字段不能混用'
     ],
     ['[info]\ndeclaration="不支持"', 'info.declaration', '不支持的创作声明'],
     ['[display]\nvisibility="everyone"', 'display.visibility', '不支持的可见范围'],

@@ -1,7 +1,8 @@
-import type { CoverPositionField, Position } from 'bilipack';
-import type { CoverImage } from '../input/types';
+import { zoomField, type CoverPositionField, type Position } from 'bilipack';
+import type { CoverImage, CoverSource } from '../input/types';
 import type { CoverReadings } from '../workflow/port';
 import { unique, visible } from './controls';
+import { cropFromDrawing, watchCoverDrawings, type Crop, type Drawing } from './crop-drawing';
 
 // A minimum-fit image travels along just one axis. Compare narrow strips along
 // that axis, including the visible margins outside the fixed crop (important
@@ -34,7 +35,14 @@ export function matchOffset(
   return best;
 }
 
-function strip(doc: Document, image: CanvasImageSource, horizontal: boolean, length: number) {
+function strip(
+  doc: Document,
+  image: HTMLCanvasElement | ImageBitmap,
+  horizontal: boolean,
+  length: number,
+  start = 0,
+  fraction = 1
+) {
   const canvas = doc.createElement('canvas');
   canvas.width = 16;
   canvas.height = length;
@@ -43,16 +51,79 @@ function strip(doc: Document, image: CanvasImageSource, horizontal: boolean, len
   ctx.imageSmoothingQuality = 'high';
   if (horizontal) {
     ctx.setTransform(0, 1, 1, 0, 0, 0);
-    ctx.drawImage(image, 0, 0, length, 16);
-  } else ctx.drawImage(image, 0, 0, 16, length);
+    ctx.drawImage(
+      image,
+      0,
+      start * image.height,
+      image.width,
+      fraction * image.height,
+      0,
+      0,
+      length,
+      16
+    );
+  } else
+    ctx.drawImage(
+      image,
+      start * image.width,
+      0,
+      fraction * image.width,
+      image.height,
+      0,
+      0,
+      16,
+      length
+    );
   return ctx.getImageData(0, 0, 16, length).data;
 }
 
-function sampleCrop(dialog: Element, { ratio, source }: CoverImage) {
-  if (source.mode !== 'single') return;
+// Verify the drawing source against the selected file. Dimensions alone do
+// not identify a cover, and a canvas may show a cache or a different image.
+function thumbnail(doc: Document, image: CanvasImageSource) {
+  const canvas = doc.createElement('canvas');
+  canvas.width = canvas.height = 48;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法读取封面画布');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, 48, 48);
+  return ctx.getImageData(0, 0, 48, 48).data;
+}
+
+function sameImage(a: Uint8ClampedArray, b: Uint8ClampedArray) {
+  let error = 0;
+  let visible = false;
+  for (let i = 0; i < a.length; i++) {
+    error += Math.abs(a[i] - b[i]);
+    if (i % 4 === 3 && a[i] > 0) visible = true;
+  }
+  return visible && error / a.length <= 3;
+}
+
+function sampleCrop(
+  dialog: Element,
+  { ratio, source }: CoverImage,
+  drawings: ReturnType<typeof watchCoverDrawings>,
+  previous?: Position | string
+) {
   const slot = unique(dialog, '#editor_' + ratio.replace(':', '_'));
   const canvas = unique<HTMLCanvasElement>(slot, 'canvas.lower-canvas');
   const box = unique(slot, '.crop-box-fixed').getBoundingClientRect();
+  const dot = slot.parentElement?.querySelector<HTMLElement>('.scale-slider .vue-slider-dot');
+  const slider = dot ? parseFloat(dot.style.left) : undefined;
+  return captureCrop(canvas, box, source, drawings.read(canvas), previous, slider);
+}
+
+// Take all editor-dependent readings before confirmation removes the canvases.
+// The original file can be decoded and checked asynchronously afterwards.
+export function captureCrop(
+  canvas: HTMLCanvasElement,
+  box: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
+  source: CoverSource,
+  frame: Drawing | undefined,
+  previous?: Position | string,
+  slider?: number
+) {
+  const doc = canvas.ownerDocument;
   const bounds = canvas.getBoundingClientRect();
   if (!box.width || !box.height || !bounds.width || !bounds.height)
     throw new Error('封面画布尚未就绪');
@@ -60,10 +131,31 @@ function sampleCrop(dialog: Element, { ratio, source }: CoverImage) {
   const horizontal = source.width * scale - box.width > 1;
   const span = (horizontal ? source.width : source.height) * scale;
   const size = horizontal ? box.width : box.height;
+  const reference = Array.isArray(previous) ? previous : source.position;
+  if (frame) {
+    const measured = cropFromDrawing(
+      source,
+      source.position,
+      frame.rect,
+      frame.backing,
+      bounds,
+      box,
+      reference
+    );
+    if (measured) {
+      if (slider !== undefined && slider > 0 !== measured.zoom > 1)
+        throw new Error('缩放尚未稳定，已保留本地构图');
+      const native = thumbnail(doc, frame.image);
+      return (image: ImageBitmap) => {
+        if (!sameImage(native, thumbnail(doc, image)))
+          throw new Error('封面与本地原图不一致，已保留本地裁剪位置');
+        return measured;
+      };
+    }
+  }
+  if ((slider ?? 0) > 0 || (source.zoom ?? 1) > 1)
+    throw new Error('无法确认封面缩放，已保留本地构图');
   if (span - size <= 1) return;
-  const dot = slot.parentElement?.querySelector<HTMLElement>('.scale-slider .vue-slider-dot');
-  if (dot && parseFloat(dot.style.left) > 0)
-    throw new Error('缩放无法用裁剪位置表示，已保留本地配置');
   const precision = Math.min(2, 1600 / span);
   const length = Math.round(span * precision);
   const margin = Math.round(
@@ -71,20 +163,60 @@ function sampleCrop(dialog: Element, { ratio, source }: CoverImage) {
   );
   const travel = length - Math.round(size * precision);
   const screen = strip(
-    dialog.ownerDocument,
+    doc,
     canvas,
     horizontal,
-    Math.round((horizontal ? bounds.width : bounds.height) * precision)
+    Math.round((horizontal ? bounds.width : bounds.height) * precision),
+    horizontal ? (box.top - bounds.top) / bounds.height : (box.left - bounds.left) / bounds.width,
+    horizontal ? box.height / bounds.height : box.width / bounds.width
   );
   return (image: ImageBitmap) => {
-    const original = strip(dialog.ownerDocument, image, horizontal, length);
+    const original = strip(doc, image, horizontal, length);
     const offset = matchOffset(original, screen, 16 * 4, margin, travel);
     const position: Position = [...source.position];
     const axis = horizontal ? 0 : 1;
     // Native dragging and CSS coordinates round to pixels.
     if (Math.abs((position[axis] * travel) / 100 - offset) > precision)
-      position[axis] = Math.round((offset * 1000) / travel) / 10;
-    return position;
+      position[axis] =
+        Math.abs((reference[axis] * travel) / 100 - offset) <= precision
+          ? reference[axis]
+          : Math.round((offset * 1000) / travel) / 10;
+    return { position, zoom: 1 };
+  };
+}
+
+// A second confirmation supersedes the first. Cancelling a newly opened
+// dialog, however, must not discard the last image still being decoded.
+export function trackConfirmations(changed: (values: CoverReadings) => void) {
+  let pending: { dialog: Element; controller: AbortController } | undefined;
+  let confirmed: CoverReadings = {};
+  function stop() {
+    pending?.controller.abort();
+    pending = undefined;
+  }
+  return {
+    start(dialog: Element) {
+      stop();
+      const controller = new AbortController();
+      pending = { dialog, controller };
+      changed({}); // Block stale writes until the current confirmation settles.
+      return {
+        signal: controller.signal,
+        previous: confirmed,
+        finish(values = confirmed) {
+          if (pending?.controller !== controller) return;
+          pending = undefined;
+          confirmed = values;
+          changed(confirmed);
+        }
+      };
+    },
+    cancel(dialog: Element) {
+      if (pending?.dialog !== dialog) return;
+      stop();
+      changed(confirmed);
+    },
+    stop
   };
 }
 
@@ -92,13 +224,12 @@ function sampleCrop(dialog: Element, { ratio, source }: CoverImage) {
  * after the dialog closes, and discard a cancelled or superseded confirmation. */
 export function observeCoverPositions(
   doc: Document,
-  files: readonly CoverImage[],
+  files: () => readonly CoverImage[],
   changed: (values: CoverReadings) => void
 ) {
-  const source = files[0]?.source;
-  if (source?.mode !== 'single') return () => {};
-  let pending: AbortController | undefined;
-  let confirmed: CoverReadings = {};
+  if (!files().length) return () => {};
+  const drawings = watchCoverDrawings(doc);
+  const confirmations = trackConfirmations(changed);
   const onClick = (event: MouseEvent) => {
     const button =
       event.target instanceof Element
@@ -106,71 +237,74 @@ export function observeCoverPositions(
         : null;
     const dialog = button?.closest('.cover-editor');
     if (!button || !dialog) return;
-    if (button.classList.contains('disabled')) return;
-    if (pending) {
-      pending.abort();
-      pending = undefined;
-      changed(confirmed);
+    if (button.matches('.disabled,:disabled')) return;
+    if (!button.classList.contains('submit')) {
+      confirmations.cancel(dialog);
+      return;
     }
-    if (!button.classList.contains('submit')) return;
-    // Block stale writes while Bilibili is still applying the new crop.
-    changed({});
-    pending = new AbortController();
-    const signal = pending.signal;
+    const { signal, previous, finish } = confirmations.start(dialog);
     const readings: CoverReadings = {};
-    const samples = new Map<CoverPositionField, (image: ImageBitmap) => Position>();
-    for (const file of files) {
+    const samples = new Map<File, Map<CoverPositionField, (image: ImageBitmap) => Crop>>();
+    for (const file of files()) {
       const field = file.ratio === '16:9' ? 'cover.wide_position' : 'cover.standard_position';
       try {
-        const sample = sampleCrop(dialog, file);
-        if (sample) samples.set(field, sample);
+        const sample = sampleCrop(dialog, file, drawings, previous[field]);
+        if (!sample) continue;
+        let group = samples.get(file.source.file);
+        if (!group) {
+          group = new Map();
+          samples.set(file.source.file, group);
+        }
+        group.set(field, sample);
       } catch (error) {
         readings[field] = (error as Error).message;
       }
     }
-    const read = async () => {
-      if (!samples.size) return;
-      const image = await createImageBitmap(source.file, { imageOrientation: 'from-image' });
-      try {
-        if (signal.aborted) return;
-        for (const [field, sample] of samples) {
-          try {
-            readings[field] = sample(image);
-          } catch (error) {
-            readings[field] = (error as Error).message;
+    const ready = Promise.all(
+      Array.from(samples, async ([file, group]) => {
+        let image: ImageBitmap | undefined;
+        try {
+          image = await createImageBitmap(file, { imageOrientation: 'from-image' });
+          if (signal.aborted) return;
+          for (const [field, sample] of group) {
+            try {
+              const crop = sample(image);
+              readings[field] = crop.position;
+              readings[zoomField(field)] = crop.zoom;
+            } catch (error) {
+              readings[field] = (error as Error).message;
+            }
           }
+        } catch {
+          for (const field of group.keys()) readings[field] = '无法读取原图，已保留本地裁剪位置';
+        } finally {
+          image?.close();
         }
-      } finally {
-        image.close();
-      }
-    };
-    const ready = read().catch(() => {
-      for (const field of samples.keys()) readings[field] = '无法读取原图，已保留本地裁剪位置';
-    });
+      })
+    );
     const end = Date.now() + 30000;
     const check = () => {
       if (signal.aborted) return;
       if (Date.now() > end) {
-        pending = undefined;
-        changed(confirmed);
+        finish();
         return;
       }
-      if (dialog.isConnected && visible(dialog)) {
-        window.setTimeout(check, 100);
+      if (
+        (dialog.isConnected && visible(dialog)) ||
+        !doc.querySelector('.cover-module-main .cover-img')
+      ) {
+        timer = window.setTimeout(check, 100);
         return;
       }
-      void ready.then(() => {
-        if (signal.aborted) return;
-        pending = undefined;
-        if (doc.querySelector('.cover-module-main .cover-img')) confirmed = readings;
-        changed(confirmed);
-      });
+      void ready.then(() => finish(readings));
     };
-    window.setTimeout(check, 100);
+    let timer = window.setTimeout(check, 100);
+    signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
   };
   doc.addEventListener('click', onClick, true);
   return () => {
-    pending?.abort();
+    drawings.stop();
+    confirmations.stop();
     doc.removeEventListener('click', onClick, true);
   };
 }

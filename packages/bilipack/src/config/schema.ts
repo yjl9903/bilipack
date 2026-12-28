@@ -30,7 +30,7 @@ const coordinate = z
 
 /**
  * [水平百分比, 垂直百分比]：左上为 [0, 0]，居中为 [50, 50]，右下为 [100, 100]。
- * 位置作用于最大内接裁剪框；某轴没有裁剪余量时，该轴位置不产生作用。
+ * 位置作用于缩放后的裁剪框；某轴没有裁剪余量时，该轴位置不产生作用。
  */
 export const positionSchema = z.tuple([coordinate, coordinate], {
   error: '必须是两个 0..100 的数值'
@@ -92,6 +92,8 @@ const date = z.preprocess(
     )
 );
 
+const zoom = z.number({ error: '缩放倍数必须为数值' }).min(1, '缩放倍数不能小于 1');
+
 const cover = section({
   /** 单图 single 使用同一原图适配两种比例；双图 dual 使用独立文件。省略时默认 single。 */
   mode: z.enum(['single', 'dual'], { error: '只支持 single 或 dual' }).default('single'),
@@ -101,10 +103,14 @@ const cover = section({
   wide_file: path.optional(),
   /** 双图模式必填的首页推荐封面（4:3）路径，独立应用于该比例。 */
   standard_file: path.optional(),
-  /** 单图模式的个人空间封面（16:9）裁剪位置，省略时默认 [50, 50] 居中。 */
+  /** 个人空间封面（16:9）裁剪位置，省略时默认 [50, 50] 居中。 */
   wide_position: positionSchema.optional(),
-  /** 单图模式的首页推荐封面（4:3）裁剪位置，省略时默认 [50, 50] 居中。 */
-  standard_position: positionSchema.optional()
+  /** 首页推荐封面（4:3）裁剪位置，省略时默认 [50, 50] 居中。 */
+  standard_position: positionSchema.optional(),
+  /** 16:9 相对最小适配尺寸的放大倍数，省略时为 1。 */
+  wide_zoom: zoom.optional(),
+  /** 4:3 相对最小适配尺寸的放大倍数，省略时为 1。 */
+  standard_zoom: zoom.optional()
 }).transform((value, ctx) => {
   if (value.mode === 'single') {
     if (!value.file)
@@ -115,16 +121,23 @@ const cover = section({
     return {
       mode: value.mode,
       file: value.file,
+      ...(value.wide_zoom !== undefined && { wide_zoom: value.wide_zoom }),
+      ...(value.standard_zoom !== undefined && { standard_zoom: value.standard_zoom }),
       wide_position: value.wide_position ?? positionSchema.parse([50, 50]),
       standard_position: value.standard_position ?? positionSchema.parse([50, 50])
     };
   }
   if (!value.wide_file || !value.standard_file)
     ctx.addIssue({ code: 'custom', message: '双图模式必须提供两张封面' });
-  if (['file', 'wide_position', 'standard_position'].some((key) => key in value))
-    ctx.addIssue({ code: 'custom', message: '双图不能使用单图或裁剪位置字段' });
+  if ('file' in value) ctx.addIssue({ code: 'custom', message: '单图与双图字段不能混用' });
   if (!value.wide_file || !value.standard_file) return z.NEVER;
-  return { mode: value.mode, wide_file: value.wide_file, standard_file: value.standard_file };
+  const { file: _, ...dual } = value;
+  return {
+    ...dual,
+    mode: value.mode,
+    wide_file: value.wide_file,
+    standard_file: value.standard_file
+  };
 });
 
 const staffRole = z.enum(

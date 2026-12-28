@@ -8,7 +8,10 @@ export type CoverSource = {
   file: File;
   width: number;
   height: number;
-} & ({ mode: 'single'; position: Position } | { mode: 'dual' });
+  mode: 'single' | 'dual';
+  position: Position;
+  zoom?: number;
+};
 export interface Prepared {
   raw: string;
   config: Readonly<Config>;

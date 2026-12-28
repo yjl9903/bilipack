@@ -53,21 +53,42 @@ export function videoEntries(config: Readonly<Config>): NonNullable<Config['vide
 }
 
 export type CoverPositionField = 'cover.wide_position' | 'cover.standard_position';
+export type CoverZoomField = 'cover.wide_zoom' | 'cover.standard_zoom';
+
+export function zoomField(field: CoverPositionField): CoverZoomField {
+  return field === 'cover.wide_position' ? 'cover.wide_zoom' : 'cover.standard_zoom';
+}
+
+export function isCoverCrop(field: string): field is CoverPositionField | CoverZoomField {
+  return isCoverPosition(field) || field === 'cover.wide_zoom' || field === 'cover.standard_zoom';
+}
+
 export type DependentField = 'info.source' | 'publish.at' | 'publish.collection_update_push';
 export type PatchTarget =
   | FieldTarget
   | { field: CoverPositionField; value: Position }
+  | { field: CoverZoomField; value: number }
   | { field: DependentField; value: null };
 
 export function isCoverPosition(field: string): field is CoverPositionField {
   return field === 'cover.wide_position' || field === 'cover.standard_position';
 }
 
-export function positionTargets(config: Config): { field: CoverPositionField; value: Position }[] {
+export function positionTargets(
+  config: Config
+): { field: CoverPositionField; value: Position; zoom: number }[] {
   const cover = config.cover;
-  if (cover?.mode !== 'single') return [];
+  if (!cover) return [];
   return [
-    { field: 'cover.wide_position', value: cover.wide_position },
-    { field: 'cover.standard_position', value: cover.standard_position }
+    {
+      field: 'cover.wide_position',
+      value: cover.wide_position ?? [50, 50],
+      zoom: cover.wide_zoom ?? 1
+    },
+    {
+      field: 'cover.standard_position',
+      value: cover.standard_position ?? [50, 50],
+      zoom: cover.standard_zoom ?? 1
+    }
   ];
 }

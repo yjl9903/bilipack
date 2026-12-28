@@ -80,7 +80,7 @@ it('updates independent crop positions and preserves comments and unrelated keys
   expect(() => patchConfig(raw, [{ field: 'cover.wide_position', value: [200, 50] }])).toThrow();
   expect(() =>
     patchConfig('[cover]\nmode="dual"\nwide_file="a.jpg"\nstandard_file="b.jpg"', [
-      { field: 'cover.standard_position', value: [25, 50] }
+      { field: 'cover.standard_position', value: [25, -1] }
     ])
   ).toThrow();
 });
@@ -137,4 +137,36 @@ it('keeps recreation permission separate from display when writing and reading b
   const config = parseConfig(updated);
   expect(config.display).toEqual({ watermark: true });
   expect(fieldTargets(config)).toContainEqual(target);
+});
+
+it('adds only the selected zoom, retains comments and restores minimum fit', () => {
+  const raw = '[cover]\nfile = "grid.jpg"\nwide_position = [31, 32.1] # keep\n';
+  const updated = patchConfig(raw, [{ field: 'cover.wide_zoom', value: 2.580262 }]);
+  expect(updated).toBe(raw + 'wide_zoom = 2.580262\n');
+  expect(parseConfig(updated).cover).toMatchObject({
+    wide_zoom: 2.580262,
+    wide_position: [31, 32.1]
+  });
+  expect(patchConfig(updated, [{ field: 'cover.wide_zoom', value: 1 }])).toBe(
+    raw + 'wide_zoom = 1\n'
+  );
+  for (const value of ['0.9', 'inf', 'nan', '"2"'])
+    expect(() => parseConfig(raw + 'standard_zoom = ' + value)).toThrow();
+});
+
+it('patches zoom and pan independently for dual covers without changing paths', () => {
+  const raw = '[cover]\nmode="dual"\nwide_file="a" # keep\nstandard_file="b"\nwide_zoom=2\n';
+  const updated = patchConfig(raw, [
+    { field: 'cover.standard_position', value: [24, 73.14] },
+    { field: 'cover.standard_zoom', value: 1.7 }
+  ]);
+  expect(updated.startsWith(raw)).toBe(true);
+  expect(parseConfig(updated).cover).toEqual({
+    mode: 'dual',
+    wide_file: 'a',
+    standard_file: 'b',
+    wide_zoom: 2,
+    standard_position: [24, 73.14],
+    standard_zoom: 1.7
+  });
 });

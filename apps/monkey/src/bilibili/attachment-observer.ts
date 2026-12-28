@@ -116,7 +116,7 @@ export function trackCover(mode: AttachmentWatch['cover'], notify: (edit: Attach
   let pending: 'crop' | 'replace' | 'change' | undefined;
   return {
     confirm(selected: boolean) {
-      pending = selected ? 'replace' : mode === 'single' ? 'crop' : 'change';
+      pending = selected ? 'replace' : mode ? 'crop' : 'change';
     },
     reset() {
       pending = undefined;

@@ -1,7 +1,15 @@
 import type { AttachmentEdit, AttachmentWatch } from './attachments';
-import type { CoverPositionField, FieldTarget, Position, StaffMember } from 'bilipack';
+import type {
+  CoverZoomField,
+  CoverPositionField,
+  FieldTarget,
+  Position,
+  StaffMember
+} from 'bilipack';
 import type { CoverImage } from '../input/types';
-export type CoverReadings = Partial<Record<CoverPositionField, Position | string>>;
+export type CoverReadings = Partial<
+  Record<CoverPositionField, Position | string> & Record<CoverZoomField, number>
+>;
 export type VideoState = 'absent' | 'uploading' | 'ready' | 'failed' | 'unknown';
 export interface PageContext {
   identity: string;
@@ -55,7 +63,7 @@ export interface PageAdapter {
     changed: (edit: AttachmentEdit) => void
   ): () => void;
   observeCoverPositions?(
-    files: readonly CoverImage[],
+    files: () => readonly CoverImage[],
     changed: (values: CoverReadings) => void
   ): () => void;
   matchesField(field: string, actual: unknown, expected: unknown): boolean;

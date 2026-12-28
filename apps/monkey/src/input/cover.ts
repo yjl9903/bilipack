@@ -5,11 +5,12 @@ export function cropRect(
   width: number,
   height: number,
   ratio: number,
-  [horizontal, vertical]: Position
+  [horizontal, vertical]: Position,
+  zoom = 1
 ) {
   if (![width, height, ratio].every((n) => Number.isFinite(n) && n > 0))
     throw new Error('无效图片尺寸');
-  const w = Math.min(width, height * ratio),
+  const w = Math.min(width, height * ratio) / zoom,
     h = w / ratio;
   return {
     x: ((width - w) * horizontal) / 100,
@@ -29,18 +30,21 @@ export async function prepareCovers(
       ['4:3', 4 / 3, 'standard']
     ] as const) {
       const path = config.mode === 'single' ? config.file : config[`${slot}_file`];
+      const zoom = config[`${slot}_zoom`];
+      const configured = config[`${slot}_position`];
+      const position: Position = configured ?? [50, 50];
       const source = requireFile(files, path, `cover.${slot}`);
       if (!/\.(jpe?g|png)$/i.test(path)) throw new Error(`${path}: 封面仅支持 JPEG / PNG`);
       const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' });
       try {
         let preview: Blob = source;
-        if (config.mode === 'dual') {
-          if (Math.abs(bitmap.width - bitmap.height * r) > 1)
-            throw new Error(
-              `${path}: Bilipack 双图输入须符合 ${ratio}（工具约定，非平台限制），不会自动裁剪`
-            );
-        } else {
-          const rect = cropRect(bitmap.width, bitmap.height, r, config[`${slot}_position`]);
+        const wrongRatio = Math.abs(bitmap.width - bitmap.height * r) > 1;
+        if (config.mode === 'dual' && wrongRatio && !configured && zoom === undefined)
+          throw new Error(
+            `${path}: 双图封面应符合 ${ratio}，如需裁剪请设置 ${slot}_position 或 ${slot}_zoom`
+          );
+        if (config.mode === 'single' || wrongRatio || (zoom ?? 1) > 1) {
+          const rect = cropRect(bitmap.width, bitmap.height, r, position, zoom);
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(rect.width);
           canvas.height = Math.round(rect.height);
@@ -69,9 +73,9 @@ export async function prepareCovers(
             file: source,
             width: bitmap.width,
             height: bitmap.height,
-            ...(config.mode === 'single'
-              ? { mode: 'single', position: config[`${slot}_position`] }
-              : { mode: 'dual' })
+            mode: config.mode,
+            position,
+            zoom
           }
         });
       } finally {

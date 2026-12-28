@@ -10,7 +10,8 @@ import { resultName, resultStatusLabel } from '../../labels';
 import type { PanelResult } from '../../utils/results';
 
 const props = defineProps<{ result: PanelResult; comparison?: boolean }>();
-const original = inject(originalCover, undefined);
+const getOriginal = inject(originalCover, undefined);
+const original = computed(() => getOriginal?.(props.result.id));
 const layout = computed(() => {
   if (isCoverPosition(props.result.id) && original?.value)
     return { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 40%', columnGap: '8px' };
@@ -116,6 +117,11 @@ function schedule(value: unknown, side: 'expected' | 'actual' = 'expected') {
   const display = scheduleDisplay(stamp, timing?.actual ?? actual);
   if (display) return { ...display, stamp };
 }
+function cropZoom(kind: string) {
+  const zoom = props.result.cropZoom;
+  if (!zoom || (zoom.expected === 1 && zoom.actual === 1)) return;
+  return kind === 'target' ? zoom.expected : zoom.actual;
+}
 const values = computed(() => {
   const { id, actual, expected } = props.result;
   // Attachment names and workflow checkpoints are not comparable form values.
@@ -125,7 +131,9 @@ const values = computed(() => {
       !isCoverPosition(id)) ||
     actual === undefined ||
     (expected === undefined && !props.comparison) ||
-    (!props.result.timing && JSON.stringify(actual) === JSON.stringify(expected))
+    (!props.result.timing &&
+      props.result.cropZoom?.expected === props.result.cropZoom?.actual &&
+      JSON.stringify(actual) === JSON.stringify(expected))
   )
     return [];
   const sets = tagSets.value;
@@ -149,7 +157,7 @@ const format = (value: unknown): string => {
   if (display) return `${display.zone}  ${display.date} ${display.time}`;
   if (value === null) return '移除配置';
   if (isCoverPosition(props.result.id) && isPosition(value))
-    return describeCrop(props.result.id, value, original?.value).label;
+    return describeCrop(props.result.id, value, original?.value, props.result.cropZoom?.expected).label;
   if (Array.isArray(value)) return value.join('、') || '（空）';
   if (typeof value === 'string') return value || '（空）';
   return JSON.stringify(value) ?? '未知';
@@ -249,6 +257,7 @@ const format = (value: unknown): string => {
             v-if="isCoverPosition(result.id) && isPosition(item.value)"
             :field="result.id"
             :position="item.value"
+            :zoom="cropZoom(item.kind)"
           />
           <dd v-else-if="item.schedule || (booleanField && item.value !== null)" class="comparison-choice schedule-value">
             <BooleanValue v-if="booleanField" :checked="typeof item.value === 'boolean' ? isChecked(item.value) : null" />

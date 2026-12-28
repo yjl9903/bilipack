@@ -15,15 +15,19 @@ const covers = computed(() =>
 const singleSource = computed(
   () => covers.value.find((file) => file.cover.source.mode === 'single')?.cover.source
 );
-const singlePositions = computed(() =>
-  covers.value.flatMap(({ cover: { ratio, source } }) => {
-    if (source.mode !== 'single') return [];
-    const [horizontal, vertical] = source.position;
-    return [
-      { label: `${ratio} 偏移`, value: `水平 ${horizontal}% · 垂直 ${vertical}%` }
-    ];
-  })
-);
+function framing({ cover: { ratio, source } }: CoverAttachment) {
+  const [horizontal, vertical] = source.position;
+  const zoom = source.zoom ?? 1;
+  const dual = source.mode === 'dual';
+  const aspect = ratio === '4:3' ? 4 / 3 : 16 / 9;
+  const uncropped = dual && zoom === 1 && Math.abs(source.width - source.height * aspect) <= 1;
+  const offset = uncropped ? '无偏移（不裁剪）' : `水平 ${horizontal}% · 垂直 ${vertical}%`;
+  return {
+    label: dual ? '偏移' : `${ratio} 偏移`,
+    value: zoom === 1 ? offset : `${Number(zoom.toFixed(3))}× · ${offset}`
+  };
+}
+const singlePositions = computed(() => covers.value.map(framing));
 const title = (file: CoverAttachment) => resultName(`cover.${file.cover.ratio}`);
 function metadata(source: CoverSource, positions: { label: string; value: string }[]) {
   const { file, width, height } = source;
@@ -50,7 +54,7 @@ function metadata(source: CoverSource, positions: { label: string; value: string
       <img :src="file.url" :alt="title(file)" />
       <MediaMetadata
         v-if="file.cover.source.mode === 'dual'"
-        :items="metadata(file.cover.source, [{ label: '偏移', value: '无偏移（不裁剪）' }])"
+        :items="metadata(file.cover.source, [framing(file)])"
         :label="`${title(file)}元信息`"
       />
     </figure>

@@ -83,6 +83,17 @@ it('shares a single uncropped source across both tabs and releases it on undo an
   expect(host.querySelector('.current .crop-position')?.textContent).toBe('最左侧 · 水平 0%');
   expect(host.querySelector('.current .crop-diagram svg')?.getAttribute('x')).toBe('0');
   expect(createObjectURL).toHaveBeenCalledOnce();
+  result.actual = result.expected;
+  result.cropZoom = { expected: 1, actual: 2 };
+  await nextTick();
+  for (const tab of ['summary', 'validation']) {
+    const panel = host.querySelector('#bilipack-panel-' + tab)!;
+    expect(panel.querySelector('.target .crop-position')?.textContent).toContain('1×');
+    expect(panel.querySelector('.current .crop-position')?.textContent).toContain('2×');
+    expect(panel.querySelector('.current .crop-diagram svg')?.getAttribute('width')).toBe('480');
+    expect(panel.querySelector('.current .crop-diagram svg')?.getAttribute('y')).toBe('180');
+  }
+  result.cropZoom = undefined;
   result.status = 'verified';
   result.actual = result.expected;
   await nextTick();

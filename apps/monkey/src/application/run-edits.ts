@@ -1,4 +1,4 @@
-import { isCoverPosition, type Config, type FieldTarget, type PatchTarget } from 'bilipack';
+import { isCoverCrop, type Config, type FieldTarget, type PatchTarget } from 'bilipack';
 import { matchesContext, type PageAdapter, type PageContext } from '../workflow/port';
 import { captureFields, previewFields, type LocalPreview } from './writeback';
 
@@ -33,12 +33,12 @@ export function previewSession(
   // Refresh the handoff record for the next run, including edits made after
   // comparison. An unreadable control must not forget its last confirmed edit.
   for (const field of snapshot.values.keys()) {
-    if (!isCoverPosition(field)) edits.delete(field);
+    if (!isCoverCrop(field)) edits.delete(field);
   }
   for (const {
     target: { field, value }
   } of preview.changes) {
-    if (isCoverPosition(field) || value === null) continue;
+    if (isCoverCrop(field) || value === null) continue;
     const initial = baseline.get(field);
     if (initial != null && !adapter.matchesField(field, initial, value))
       edits.set(field, { initial, latest: value });

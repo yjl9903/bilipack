@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isCoverPosition } from 'bilipack';
+import { isCoverCrop } from 'bilipack';
 import { localCaption, progressLabel, resultName } from '../../labels';
 import { computed } from 'vue';
 import type { LocalChange } from '../../../application/writeback';
@@ -46,7 +46,7 @@ const saveTip = computed(() => {
 const restoreFields = computed(() =>
   props.edits
     .filter(({ before, target }) =>
-      before !== undefined && !isCoverPosition(target.field) && target.field !== 'rights.allow_recreation'
+      before !== undefined && !isCoverCrop(target.field) && target.field !== 'rights.allow_recreation'
     )
     .map(({ target }) => target.field)
 );

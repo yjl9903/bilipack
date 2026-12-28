@@ -7,6 +7,9 @@ export interface PanelResult extends Result {
 }
 
 export function displayFields(fields: string[]) {
+  fields = fields.filter(
+    (field) => !field.endsWith('_zoom') || !fields.includes(field.replace('_zoom', '_position'))
+  );
   return fields.includes('publish.scheduled')
     ? fields.filter((field) => field !== 'publish.at')
     : fields;

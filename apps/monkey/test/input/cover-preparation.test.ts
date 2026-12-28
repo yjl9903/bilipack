@@ -110,12 +110,12 @@ it('preserves the separate source files for dual covers without cropping or re-e
       {
         ratio: '16:9',
         url: 'blob:cover-1',
-        source: { mode: 'dual', file: wide, width: 1600, height: 900 }
+        source: { mode: 'dual', position: [50, 50], file: wide, width: 1600, height: 900 }
       },
       {
         ratio: '4:3',
         url: 'blob:cover-2',
-        source: { mode: 'dual', file: standard, width: 1200, height: 900 }
+        source: { mode: 'dual', position: [50, 50], file: standard, width: 1200, height: 900 }
       }
     ]);
     for (const [index, source] of [wide, standard].entries()) {
@@ -215,4 +215,102 @@ it('releases both prepared covers when another attachment fails validation', asy
   expect(browser.createObjectURL).toHaveBeenCalledTimes(2);
   expect(browser.revokeObjectURL.mock.calls).toEqual([['blob:cover-1'], ['blob:cover-2']]);
   for (const bitmap of bitmaps) expect(bitmap.close).toHaveBeenCalledOnce();
+});
+
+it('previews the same zoomed area that the native editor will receive', async () => {
+  const browser = browserImages(image(1600, 900), image(1600, 900));
+  const source = file('pack/original.jpg');
+  const prepared = await prepare(single + '\nwide_zoom=2', new Map([['original.jpg', source]]), {
+    requireVideo: false
+  });
+  try {
+    expect(browser.drawImage).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      200,
+      337.5,
+      800,
+      450,
+      0,
+      0,
+      800,
+      450
+    );
+    expect(prepared.covers[0].source).toMatchObject({ zoom: 2, position: [25, 75] });
+  } finally {
+    releaseCovers(prepared.covers);
+  }
+});
+
+it('previews each independent cover with its own zoom, axes and original file', async () => {
+  const bitmaps = [image(1600, 900), image(1200, 900)];
+  const browser = browserImages(...bitmaps);
+  const wide = file('pack/wide.jpg');
+  const standard = file('pack/standard.png');
+  const prepared = await prepare(
+    dual + '\nwide_zoom=2\nwide_position=[25,75]\nstandard_zoom=1.5\nstandard_position=[75,25]',
+    new Map([
+      ['wide.jpg', wide],
+      ['standard.png', standard]
+    ]),
+    { requireVideo: false }
+  );
+  try {
+    expect(browser.drawImage).toHaveBeenNthCalledWith(
+      1,
+      bitmaps[0],
+      200,
+      337.5,
+      800,
+      450,
+      0,
+      0,
+      800,
+      450
+    );
+    expect(browser.drawImage).toHaveBeenNthCalledWith(
+      2,
+      bitmaps[1],
+      300,
+      75,
+      800,
+      600,
+      0,
+      0,
+      800,
+      600
+    );
+    expect(prepared.covers[0].source.file).toBe(wide);
+    expect(prepared.covers[1].source.file).toBe(standard);
+  } finally {
+    releaseCovers(prepared.covers);
+  }
+});
+
+it('crops an off-ratio dual original only for the explicitly configured slot', async () => {
+  const browser = browserImages(image(1600, 900), image(1600, 900));
+  const prepared = await prepare(
+    dual + '\nstandard_position=[0,50]',
+    new Map([
+      ['wide.jpg', file('pack/wide.jpg')],
+      ['standard.png', file('pack/standard.png')]
+    ]),
+    { requireVideo: false }
+  );
+  try {
+    expect(browser.drawImage).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      0,
+      0,
+      1200,
+      900,
+      0,
+      0,
+      1200,
+      900
+    );
+    expect(browser.createObjectURL.mock.calls[0][0]).toBe(prepared.covers[0].source.file);
+  } finally {
+    releaseCovers(prepared.covers);
+  }
 });

@@ -10,6 +10,12 @@ export function cover(ratio: CoverImage['ratio'], name: string, url: string): Co
   return {
     ratio,
     url,
-    source: { mode: 'dual', file, width: ratio === '16:9' ? 1600 : 1200, height: 900 }
+    source: {
+      mode: 'dual',
+      position: [50, 50],
+      file,
+      width: ratio === '16:9' ? 1600 : 1200,
+      height: 900
+    }
   };
 }

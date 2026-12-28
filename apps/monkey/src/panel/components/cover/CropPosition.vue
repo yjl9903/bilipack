@@ -3,16 +3,16 @@ import { computed, inject } from 'vue';
 import type { CoverPositionField, Position } from 'bilipack';
 import { describeCrop, originalCover } from '../../utils/crop-position';
 
-const props = defineProps<{ field: CoverPositionField; position: Position }>();
+const props = defineProps<{ field: CoverPositionField; position: Position; zoom?: number }>();
 const original = inject(originalCover, undefined);
-const image = computed(() => original?.value);
-const crop = computed(() => describeCrop(props.field, props.position, image.value));
+const image = computed(() => original?.(props.field));
+const crop = computed(() => describeCrop(props.field, props.position, image.value, props.zoom));
 const frame = computed(() => crop.value.rect);
 </script>
 
 <template>
   <dd class="crop-position" :title="crop.coordinates" style="align-self: start">
-    {{ crop.label }}
+    {{ zoom === 1 ? '1× · ' : '' }}{{ crop.label }}
   </dd>
   <dd
     v-if="image && frame"

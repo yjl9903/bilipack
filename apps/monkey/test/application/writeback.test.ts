@@ -4,17 +4,20 @@ import { fakeAdapter } from '../support/page-adapter';
 import type { FieldTarget } from 'bilipack';
 import type { ViewState } from '../../src/application/types';
 import { file } from '../support/fixtures';
-
 import type { AttachmentEdit } from '../../src/workflow/attachments';
 import type { CoverReadings } from '../../src/workflow/port';
+import type { CoverImage } from '../../src/input/types';
 
-async function setup(withCover = false) {
+async function setup(withCover: boolean | 'dual' = false) {
+  let covers!: () => readonly CoverImage[];
   let attachment!: (edit: AttachmentEdit) => void;
   const stopAttachments = vi.fn();
   let crop!: (values: CoverReadings) => void;
   const stopCover = vi.fn();
   let disk = '# keep\n[info]\ntitle = "old" # title\n[interaction]\ncomments = true';
-  if (withCover) disk += '\n[cover]\nfile="one.png"\nstandard_position=[65,50] # keep';
+  if (withCover === 'dual')
+    disk += '\n[cover]\nmode="dual"\nwide_file="one.png"\nstandard_file="two.png" # keep';
+  else if (withCover) disk += '\n[cover]\nfile="one.png"\nstandard_position=[65,50] # keep';
   const values: Record<string, unknown> = {
     'info.title': 'old',
     'info.category': '其他',
@@ -27,7 +30,8 @@ async function setup(withCover = false) {
       attachment = notify;
       return stopAttachments;
     },
-    observeCoverPositions: (_, notify) => {
+    observeCoverPositions: (read, notify) => {
+      covers = read;
       crop = notify;
       return stopCover;
     },
@@ -74,6 +78,12 @@ async function setup(withCover = false) {
           name: 'one.png',
           getFile: async () => new File(['image'], 'one.png')
         };
+      if (withCover === 'dual')
+        yield {
+          kind: 'file',
+          name: 'two.png',
+          getFile: async () => new File(['second'], 'two.png')
+        };
     }
   }));
   vi.stubGlobal('showDirectoryPicker', picker);
@@ -86,6 +96,7 @@ async function setup(withCover = false) {
     controller,
     changed: () => changed(),
     crop,
+    covers,
     attachment: (edit: AttachmentEdit) => attachment(edit),
     stopAttachments,
     stopCover,
@@ -305,8 +316,12 @@ it('restores the last saved value without replaying media or overwriting the fil
   expect(values['info.title']).toBe('other');
 });
 
-it('writes only confirmed cover coordinates, replaces previews and ignores stale confirmations', async () => {
-  vi.stubGlobal('createImageBitmap', async () => ({ width: 1280, height: 720, close: vi.fn() }));
+function mockCoverFiles() {
+  vi.stubGlobal('createImageBitmap', async (file: File) => ({
+    width: file.name === 'two.png' ? 960 : 1280,
+    height: 720,
+    close: vi.fn()
+  }));
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     drawImage: vi.fn()
   } as unknown as CanvasRenderingContext2D);
@@ -320,11 +335,44 @@ it('writes only confirmed cover coordinates, replaces previews and ignores stale
       static revokeObjectURL = revoke;
     }
   );
+  return revoke;
+}
+
+it('writes and undoes one dual crop while keeping independent originals and a current observation baseline', async () => {
+  mockCoverFiles();
+  const { controller, crop, covers, state, disk } = await setup('dual');
+  const original = disk();
+  const fields = ['cover.standard_position', 'cover.standard_zoom'];
+  const changes = () => state().local?.current.changes.map((c) => c.target.field);
+  crop({
+    'cover.wide_position': [50, 50],
+    'cover.wide_zoom': 1,
+    'cover.standard_position': [12.3, 45],
+    'cover.standard_zoom': 2
+  });
+  expect(changes()).toEqual(fields);
+  await controller.saveLocal(fields);
+  expect(disk()).toContain('standard_file="two.png" # keep');
+  expect(disk()).toContain('standard_zoom = 2');
+  expect(disk()).not.toMatch(/wide_(position|zoom)/);
+  expect(covers().map((c) => c.source.file.name)).toEqual(['one.png', 'two.png']);
+  expect(covers()[1].source).toMatchObject({ position: [12.3, 45], zoom: 2 });
+  expect(changes()).toEqual([]);
+  await controller.undoLocal();
+  expect(disk()).toBe(original);
+  expect(covers()[1].source.position).toEqual([50, 50]);
+  expect(covers()[1].source.zoom).toBeUndefined();
+  expect(changes()).toEqual(fields);
+  controller.clearSelection();
+});
+
+it('writes only confirmed cover coordinates, replaces previews and ignores stale confirmations', async () => {
+  const revoke = mockCoverFiles();
   const { controller, crop, attachment, stopCover, state, disk, handle } = await setup(true);
   const field = 'cover.standard_position';
   crop({ [field]: [65, 50] });
   expect(state().local?.current.changes).toEqual([]);
-  crop({ [field]: [90, 50] });
+  crop({ [field]: [90, 50], 'cover.standard_zoom': 1.5 });
   expect(state().local?.current.results).toContainEqual(
     expect.objectContaining({
       id: field,
@@ -333,7 +381,11 @@ it('writes only confirmed cover coordinates, replaces previews and ignores stale
       actual: [90, 50]
     })
   );
-  await controller.saveLocal([field, 'info.category']);
+  expect(state().local?.current.results.filter((r) => r.id === field)).toMatchObject([
+    { cropZoom: { expected: 1, actual: 1.5 } }
+  ]);
+  await controller.saveLocal([field, 'cover.standard_zoom', 'info.category']);
+  expect(disk()).toContain('standard_zoom = 1.5');
   expect(disk()).toContain('standard_position=[90,50] # keep');
   expect(disk()).not.toContain('category');
   expect(revoke).toHaveBeenCalledTimes(2);
@@ -352,6 +404,7 @@ it('writes only confirmed cover coordinates, replaces previews and ignores stale
   expect(handle.createWritable).toHaveBeenCalledOnce();
   await controller.undoLocal();
   expect(disk()).toContain('standard_position=[65,50] # keep');
+  expect(disk()).not.toContain('standard_zoom');
   expect(revoke).toHaveBeenCalledTimes(4);
   expect(state().attachmentChanges?.[0].id).toBe('cover');
   controller.clearSelection();

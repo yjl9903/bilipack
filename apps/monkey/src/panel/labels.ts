@@ -11,6 +11,8 @@ const labels: Record<string, string> = {
   'video.ready': '视频上传状态',
   import: '目录',
   'bilipack.toml': '配置文件',
+  'cover.wide_zoom': '16:9 封面缩放',
+  'cover.standard_zoom': '4:3 封面缩放',
   'cover.wide_position': '16:9 裁剪位置',
   'cover.standard_position': '4:3 裁剪位置',
   'cover.16:9': '个人空间封面（16:9）',

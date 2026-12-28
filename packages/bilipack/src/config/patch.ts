@@ -1,6 +1,6 @@
 import { parseTOML, type AST } from 'toml-eslint-parser';
 import { parseConfig } from './parse';
-import { fieldTargets, positionTargets, type PatchTarget } from './types';
+import { fieldTargets, positionTargets, zoomField, type PatchTarget } from './types';
 
 function keyOf(entry: AST.TOMLKeyValue) {
   return entry.key.keys.map((k) => (k.type === 'TOMLBare' ? k.name : k.value)).join('.');
@@ -113,12 +113,17 @@ function patchField(source: string, { field, value }: PatchTarget) {
   );
 }
 
-/** Only form fields and single-image crop positions can change. Always validate the combined result before returning it. */
+/** Only form fields and cover crops can change. Always validate the combined result before returning it. */
 export function patchConfig(source: string, changes: readonly PatchTarget[]): string {
   parseConfig(source);
   const updated = changes.reduce(patchField, source);
   const config = parseConfig(updated);
-  const targets = [...fieldTargets(config), ...positionTargets(config)];
+  const crops = positionTargets(config);
+  const targets = [
+    ...fieldTargets(config),
+    ...crops,
+    ...crops.map((t) => ({ field: zoomField(t.field), value: t.zoom }))
+  ];
   for (const { field, value } of changes) {
     const updatedValue = targets.find((t) => t.field === field)?.value;
     if (

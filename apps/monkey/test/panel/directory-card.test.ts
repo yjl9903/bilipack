@@ -96,7 +96,13 @@ it('separates media tabs, renders subtitle text safely and releases video previe
         url: 'blob:cover',
         cover: {
           ratio: '16:9',
-          source: { mode: 'dual', file: new File(['cover'], 'cover.png'), width: 1600, height: 900 }
+          source: {
+            mode: 'dual',
+            position: [50, 50],
+            file: new File(['cover'], 'cover.png'),
+            width: 1600,
+            height: 900
+          }
         }
       },
       {
