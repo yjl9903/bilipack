@@ -232,7 +232,7 @@ importers:
         version: 3.5.49(typescript@6.0.3)
     devDependencies:
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
       '@vitejs/plugin-vue':
         specifier: 6.1.0
