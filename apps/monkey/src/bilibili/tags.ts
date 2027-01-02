@@ -10,7 +10,8 @@ export function validateTagCapacity(tags: readonly string[], topics: readonly st
 export interface TagControls {
   read(): string[];
   remove(index: number, tag: string): Promise<void>;
-  add(tag: string): Promise<void>;
+  /** False means Enter was sent but the tag was not accepted. Control errors throw. */
+  add(tag: string): Promise<boolean>;
   pause(ms: number): Promise<void>;
   finish?(): void;
 }
@@ -21,10 +22,10 @@ export async function reconcileTags(
   controls: TagControls,
   signal: AbortSignal
 ) {
-  // Allow each target its own two 5s acceptance waits; one slow tag must not
-  // consume a short global budget and prevent the remaining targets being tried.
+  // Leave room for transient resets without starving later targets.
   const deadline = Date.now() + Math.max(20_000, expected.length * 13_000 + 10_000);
-  const attempts = new Map<string, number>();
+  const attempts = new Map<string, 'retry' | 'manual' | 'failed'>();
+  const canAdd = (tag: string) => !attempts.has(tag) || attempts.get(tag) === 'retry';
   let stableSince: number | undefined;
   let lastError: unknown;
   const extraIndex = (actual: readonly string[]) => {
@@ -55,46 +56,52 @@ export async function reconcileTags(
   while (Date.now() < deadline) {
     signal.throwIfAborted();
     const actual = controls.read();
-    const extra = extraIndex(actual);
-    const missing = expected.find((tag) => !actual.includes(tag));
-    if (extra === -1 && missing === undefined) {
-      if (!finished) {
-        controls.finish?.();
-        finished = true;
-        // Observe values reverted after blur before declaring stability.
-        await controls.pause(700);
+    const missing = expected.filter((tag) => !actual.includes(tag));
+    if (finished && extraIndex(actual) === -1) {
+      if (!missing.length) {
+        stableSince ??= Date.now();
+        if (Date.now() - stableSince >= 1500) return;
+        await controls.pause(150);
         continue;
       }
-      stableSince ??= Date.now();
-      if (Date.now() - stableSince >= 1500) return;
-    } else {
-      stableSince = undefined;
-      finished = false;
-      if (!(await cleanExtras())) break;
-      for (const tag of expected) {
-        while (!controls.read().includes(tag) && (attempts.get(tag) ?? 0) < 2) {
-          signal.throwIfAborted();
-          if (Date.now() >= deadline || !(await cleanExtras())) break;
-          attempts.set(tag, (attempts.get(tag) ?? 0) + 1);
-          try {
-            await controls.add(tag);
-          } catch (error) {
-            signal.throwIfAborted();
-            lastError = error;
-          }
-          await controls.pause(300);
-        }
-      }
-      controls.finish?.();
-      finished = true;
-      await controls.pause(700);
-      const pending = expected.filter((tag) => !controls.read().includes(tag));
-      if (pending.length && pending.every((tag) => (attempts.get(tag) ?? 0) >= 2)) break;
+      if (missing.every((tag) => attempts.get(tag) === 'manual'))
+        throw new FieldReadbackError(
+          'info.tags',
+          `未能添加标签「${missing.join('」、「')}」，已跳过，请在投稿页手动编辑标签`,
+          actual,
+          'unsupported'
+        );
+      if (!missing.some(canAdd)) break;
     }
-    await controls.pause(150);
+
+    stableSince = undefined;
+    if (!(await cleanExtras())) break;
+    for (const tag of expected) {
+      while (canAdd(tag) && !controls.read().includes(tag)) {
+        signal.throwIfAborted();
+        if (!(await cleanExtras())) break;
+        const retry = attempts.has(tag);
+        try {
+          const accepted = await controls.add(tag);
+          // Retry an accepted tag once if the page later removes it.
+          attempts.set(tag, accepted && !retry ? 'retry' : 'manual');
+        } catch (error) {
+          signal.throwIfAborted();
+          attempts.set(tag, retry ? 'failed' : 'retry');
+          lastError = error;
+        }
+        await controls.pause(300);
+      }
+    }
+    signal.throwIfAborted();
+    controls.finish?.();
+    finished = true;
+    // The page can still accept or remove a tag after blur.
+    await controls.pause(700);
   }
   signal.throwIfAborted();
   throw new FieldReadbackError(
+    'info.tags',
     '标签经补偿重试仍未稳定' + (lastError instanceof Error ? `；${lastError.message}` : ''),
     [...controls.read()]
   );

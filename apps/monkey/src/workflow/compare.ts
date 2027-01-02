@@ -84,7 +84,9 @@ export async function compare(
         assert();
         Object.assign(result, {
           status: 'unverified',
-          ...(error instanceof FieldReadbackError ? { actual: error.actual } : {}),
+          ...(error instanceof FieldReadbackError && error.field === target.id
+            ? { actual: error.actual }
+            : {}),
           message: `暂无法比对：${(error as Error).message}`
         });
       }

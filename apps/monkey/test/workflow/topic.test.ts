@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { plan } from '../../src/workflow/plan';
+import { FieldReadbackError } from '../../src/workflow/port';
 import { run } from '../../src/workflow/run';
 import { context } from '../support/run-context';
 import { fakeAdapter } from '../support/page-adapter';
@@ -68,6 +69,18 @@ it('preserves ordinary tags when only a topic is configured, including capacity 
     message: '标签容量不足'
   });
   expect(adapter.applyField).toHaveBeenCalledOnce();
+});
+
+it('does not report a tag restoration error as a skipped topic or a topic value', async () => {
+  const { adapter } = setup(['旧标签']);
+  vi.mocked(adapter.applyField).mockRejectedValueOnce(
+    new FieldReadbackError('info.tags', '无法恢复普通标签', ['剩余标签'], 'unsupported')
+  );
+  const c = context({ config: { info: { topic: '新话题' } } }, adapter);
+  const results = await run(plan(c.prepared, c.page), c);
+  const topic = results.find((result) => result.id === 'info.topic');
+  expect(topic).toMatchObject({ status: 'failed', message: '无法恢复普通标签' });
+  expect(topic?.actual).toBeUndefined();
 });
 
 it('does not prune tags early when the topic already matches', async () => {

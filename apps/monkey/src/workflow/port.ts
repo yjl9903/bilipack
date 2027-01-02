@@ -98,8 +98,10 @@ export interface PageAdapter {
 /** Keep readable failure reasons separate from values rendered by the comparison UI. */
 export class FieldReadbackError extends Error {
   constructor(
+    readonly field: FieldTarget['field'],
     message: string,
-    readonly actual: unknown
+    readonly actual: unknown,
+    readonly reason: 'failed' | 'unsupported' = 'failed'
   ) {
     super(message);
     this.name = 'FieldReadbackError';

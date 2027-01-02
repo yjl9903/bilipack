@@ -341,7 +341,7 @@ it.each([false, true])(
 it('retains readback values separately from execution failure reasons', async () => {
   const adapter = fakeAdapter({
     applyField: vi.fn(async () => {
-      throw new FieldReadbackError('标签尚未稳定', ['旧标签']);
+      throw new FieldReadbackError('info.tags', '标签尚未稳定', ['旧标签']);
     })
   });
   const c = context({ config: { info: { tags: ['目标标签'] } } }, adapter);

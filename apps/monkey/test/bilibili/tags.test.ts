@@ -21,6 +21,7 @@ function setup(initial: string[]) {
     }),
     add: vi.fn(async (tag) => {
       state.tags.push(tag);
+      return true;
     }),
     pause: async (ms) => {
       now += ms;
@@ -43,6 +44,7 @@ it('cleans recommendations arriving during add and during the stability window',
   let injected = false;
   controls.add = vi.fn(async (tag) => {
     state.tags.push(tag, '风景');
+    return true;
   });
   const pause = controls.pause;
   controls.pause = async (ms) => {
@@ -65,6 +67,7 @@ it('recovers an input reset and removes duplicates without deleting wanted tags'
     .mockRejectedValueOnce(new Error('输入被重置'))
     .mockImplementation(async (tag: string) => {
       state.tags.push(tag);
+      return true;
     });
   await reconcileTags(['保留', '补齐'], controls, new AbortController().signal);
   expect(state.tags).toEqual(['保留', '补齐']);
@@ -96,17 +99,75 @@ it('stops immediately on context cancellation without retrying mutations', async
   expect(controls.add).not.toHaveBeenCalled();
 });
 
-it('tries the remaining targets when the first tag repeatedly fails acceptance', async () => {
+it('skips unaccepted tags once and reports only the ones still missing after blur', async () => {
+  const { state, controls } = setup(['保留']);
+  controls.add = vi.fn<TagControls['add']>(async (tag) => {
+    if (tag !== '后续') return false;
+    state.tags.push(tag);
+    return true;
+  });
+  controls.finish = vi.fn(() => {
+    state.tags.push('延迟');
+  });
+  await expect(
+    reconcileTags(['保留', '中日双语字幕', '延迟', '后续'], controls, new AbortController().signal)
+  ).rejects.toMatchObject({
+    reason: 'unsupported',
+    field: 'info.tags',
+    actual: ['保留', '后续', '延迟'],
+    message: '未能添加标签「中日双语字幕」，已跳过，请在投稿页手动编辑标签'
+  });
+  expect(vi.mocked(controls.add).mock.calls.flat()).toEqual(['中日双语字幕', '延迟', '后续']);
+  expect(controls.finish).toHaveBeenCalledOnce();
+});
+
+it('cleans a late recommendation without retrying the rejected tag', async () => {
+  const { state, controls } = setup(['保留']);
+  controls.add = vi.fn<TagControls['add']>().mockResolvedValue(false);
+  controls.finish = vi.fn().mockImplementationOnce(() => state.tags.push('推荐'));
+  await expect(
+    reconcileTags(['保留', '受限'], controls, new AbortController().signal)
+  ).rejects.toMatchObject({ reason: 'unsupported', actual: ['保留'] });
+  expect(controls.add).toHaveBeenCalledOnce();
+  expect(controls.remove).toHaveBeenCalledExactlyOnceWith(1, '推荐');
+});
+
+it('accepts a late readback without retrying a tag that initially timed out', async () => {
+  const { state, controls } = setup([]);
+  controls.add = vi.fn<TagControls['add']>().mockResolvedValue(false);
+  controls.finish = () => {
+    state.tags.push('延迟');
+  };
+  await reconcileTags(['延迟'], controls, new AbortController().signal);
+  expect(controls.add).toHaveBeenCalledOnce();
+});
+
+it('hands off a tag that the page repeatedly removes after accepting Enter', async () => {
+  const { state, controls } = setup(['保留']);
+  controls.finish = () => {
+    state.tags = state.tags.filter((tag) => tag !== '中日双语字幕');
+  };
+  await expect(
+    reconcileTags(['保留', '中日双语字幕'], controls, new AbortController().signal)
+  ).rejects.toMatchObject({
+    reason: 'unsupported',
+    actual: ['保留']
+  });
+  expect(controls.add).toHaveBeenCalledTimes(2);
+});
+
+it('keeps control errors distinct from rejection and tries later targets', async () => {
   const { state, controls } = setup([]);
   controls.add = vi.fn(async (tag) => {
     await controls.pause(5000);
-    if (tag === '失败') throw new Error('平台未接受');
+    if (tag === '失败') throw new Error('输入框不可编辑');
     state.tags.push(tag);
+    return true;
   });
   controls.finish = vi.fn();
   await expect(
     reconcileTags(['失败', '后续一', '后续二'], controls, new AbortController().signal)
-  ).rejects.toMatchObject({ actual: ['后续一', '后续二'] });
+  ).rejects.toMatchObject({ reason: 'failed', actual: ['后续一', '后续二'] });
   expect(vi.mocked(controls.add).mock.calls.map(([tag]) => tag)).toEqual([
     '失败',
     '失败',
@@ -122,6 +183,7 @@ it('allows ten slow accepted tags and blurs only after the batch', async () => {
   controls.add = vi.fn(async (tag) => {
     await controls.pause(3500);
     state.tags.push(tag);
+    return true;
   });
   controls.finish = vi.fn(() => expect(state.tags).toEqual(expected));
   await reconcileTags(expected, controls, new AbortController().signal);

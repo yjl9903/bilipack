@@ -3,6 +3,8 @@ import { createTestController } from '../support/controller';
 import { file } from '../support/fixtures';
 import { fakeAdapter } from '../support/page-adapter';
 import type { ViewState } from '../../src/application/types';
+import { FieldReadbackError } from '../../src/workflow/port';
+
 function selectFiles(files: File[]) {
   return vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
     this: HTMLInputElement
@@ -11,6 +13,57 @@ function selectFiles(files: File[]) {
     this.dispatchEvent(new Event('change'));
   });
 }
+
+it('hands skipped tags to the user and continues staff, subtitles and video verification', async () => {
+  let tags = ['音乐'];
+  let changed!: () => void;
+  const adapter = fakeAdapter({
+    readField: (field) => (field === 'info.tags' ? [...tags] : undefined),
+    applyField: vi.fn(async () => {
+      tags = ['音乐', '翻译'];
+      throw new FieldReadbackError('info.tags', '请手动编辑标签', [...tags], 'unsupported');
+    }),
+    observeFields: (notify) => {
+      changed = notify;
+      return () => {};
+    }
+  });
+  const controller = createTestController(adapter);
+  let state!: ViewState;
+  controller.subscribe((next) => (state = next));
+  const raw = `[info]
+tags = ["音乐", "中日双语字幕", "翻译"]
+[[staff]]
+mid = 123456
+role = "字幕"
+[[subtitles]]
+language = "中文"
+file = "zh.srt"`;
+  await controller.importDirectory(async () => [
+    file('p/bilipack.toml', raw),
+    file('p/zh.srt', '1\n00:00:00,000 --> 00:00:01,000\n字幕\n')
+  ]);
+  await controller.writeConfiguration();
+  expect(state.results.find((row) => row.id === 'info.tags')).toMatchObject({
+    status: 'skipped',
+    skipReason: 'unsupported',
+    message: '请手动编辑标签',
+    expected: ['音乐', '中日双语字幕', '翻译'],
+    actual: ['音乐', '翻译']
+  });
+  for (const id of ['staff.123456', 'subtitles.中文', 'video.ready'])
+    expect(state.results.find((row) => row.id === id)?.status).toBe('verified');
+  expect(state.panelStatus).toBe('attention');
+  expect(state.canWrite).toBe(false);
+  expect(state.local?.current.changes).toEqual([]);
+  tags.push('手动补充');
+  changed();
+  expect(state.local?.current.changes).toMatchObject([
+    { target: { field: 'info.tags', value: tags } }
+  ]);
+  expect(state.raw).toBe(raw);
+  expect(adapter.applyField).toHaveBeenCalledOnce();
+});
 
 it.each([false, true])(
   'hands the form back while observing video (native submission wait: %s)',

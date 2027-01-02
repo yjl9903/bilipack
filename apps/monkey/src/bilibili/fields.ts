@@ -238,7 +238,7 @@ export function createFields(doc: Document) {
       selection.addRange(range);
       if (!operation.write(() => doc.execCommand('insertText', false, value)))
         throw new Error('原生富文本编辑失败');
-      operation.write(() => el!.dispatchEvent(new Event('input', { bubbles: true })));
+      operation.write(() => el.dispatchEvent(new Event('input', { bubbles: true })));
       operation.write(() => el.blur());
     } else if (field === 'info.category' || field === 'info.declaration') {
       const category = field === 'info.category';
@@ -317,6 +317,10 @@ export function createFields(doc: Document) {
         await apply({ field: 'info.tags', value: originalTags }, operation);
     } else if (field === 'info.tags') {
       validateTagCapacity(value, topic() ? [topic()] : []);
+      const topicWarnings = () =>
+        all('.toaster-v2-wrp.error .msg-text', doc).filter((el) =>
+          el.textContent?.includes('话题专用')
+        );
       const pause = async (ms: number) => {
         const end = Date.now() + ms;
         await waitFor(() => (Date.now() >= end ? true : undefined), operation, ms + 1000);
@@ -328,7 +332,45 @@ export function createFields(doc: Document) {
           doc.defaultView!.HTMLInputElement.prototype,
           'value'
         )!.set!.call(el, text);
-        operation.write(() => el!.dispatchEvent(new Event('input', { bubbles: true })));
+        operation.write(() => el.dispatchEvent(new Event('input', { bubbles: true })));
+      };
+      const enterTag = async (tag: string) => {
+        for (let refresh = 0; refresh < 3; refresh++) {
+          const input = get<HTMLInputElement>('#tag-container input.input-val');
+          operation.write(() => input.focus());
+          setTag(input, tag);
+          await pause(200);
+          if (tags().includes(tag)) return true;
+          if (
+            !input.isConnected ||
+            input !== get('#tag-container input.input-val') ||
+            input.value !== tag
+          )
+            continue;
+
+          // The previous tag's toast can remain visible during the next Enter.
+          const previousWarnings = new Set(topicWarnings());
+          for (const type of ['keydown', 'keypress', 'keyup'])
+            operation.write(() =>
+              input.dispatchEvent(
+                new doc.defaultView!.KeyboardEvent(type, {
+                  key: 'Enter',
+                  code: 'Enter',
+                  keyCode: 13,
+                  which: 13,
+                  bubbles: true,
+                  cancelable: true
+                })
+              )
+            );
+          const deadline = Date.now() + 5000;
+          return waitFor(() => {
+            if (tags().includes(tag)) return true;
+            if (topicWarnings().some((warning) => !previousWarnings.has(warning))) return false;
+            return Date.now() >= deadline ? false : undefined;
+          }, operation);
+        }
+        throw new Error(`标签输入框持续重建，未发送 Enter：${tag}`);
       };
       await reconcileTags(
         value,
@@ -350,46 +392,16 @@ export function createFields(doc: Document) {
           },
           async add(tag) {
             if (tagItems().length >= 10) throw new Error('标签数量已满（含话题），等待清理');
+            let accepted = false;
             try {
-              let el: HTMLInputElement | undefined;
-              for (let refresh = 0; refresh < 3; refresh++) {
-                el = get<HTMLInputElement>('#tag-container input.input-val');
-                operation.write(() => el!.focus());
-                setTag(el, tag);
-                await pause(200);
-                if (tags().includes(tag)) return;
-                if (
-                  el.isConnected &&
-                  el === get('#tag-container input.input-val') &&
-                  el.value === tag
-                )
-                  break;
-                el = undefined;
-              }
-              if (!el) throw new Error(`标签输入框持续重建，未发送 Enter：${tag}`);
-              for (const type of ['keydown', 'keypress', 'keyup'])
-                operation.write(() =>
-                  el!.dispatchEvent(
-                    new doc.defaultView!.KeyboardEvent(type, {
-                      key: 'Enter',
-                      code: 'Enter',
-                      keyCode: 13,
-                      which: 13,
-                      bubbles: true,
-                      cancelable: true
-                    })
-                  )
-                );
-              await waitFor(() => (tags().includes(tag) ? true : undefined), operation, 5000);
-            } catch (error) {
-              // Clear pending text so a later Enter cannot commit a stale tag.
-              if (canContinue(operation)) {
+              accepted = await enterTag(tag);
+              return accepted;
+            } finally {
+              if (!accepted && canContinue(operation)) {
                 const inputs = all<HTMLInputElement>('#tag-container input.input-val');
-                if (inputs.length === 1 && !inputs[0].disabled && !inputs[0].readOnly) {
-                  setTag(inputs[0], '');
-                }
+                const input = inputs.length === 1 ? inputs[0] : undefined;
+                if (input?.value === tag && !input.disabled && !input.readOnly) setTag(input, '');
               }
-              throw error;
             }
           },
           finish() {

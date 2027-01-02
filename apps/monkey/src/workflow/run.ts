@@ -153,11 +153,15 @@ export async function run(
         message: evidence.message
       });
     } catch (e) {
+      // A topic change may also write tags. Attach evidence only to its own field.
+      const readback = e instanceof FieldReadbackError && e.field === step.id ? e : undefined;
       emit({
-        status: 'failed',
+        ...(readback?.reason === 'unsupported'
+          ? { status: 'skipped', skipReason: 'unsupported' }
+          : { status: 'failed' }),
         message: (e as Error).message,
         expected: step.expected,
-        ...(e instanceof FieldReadbackError ? { actual: e.actual } : {})
+        ...(readback && { actual: readback.actual })
       });
       // No attachment retries. Continue independent fields only with a stable page.
       try {

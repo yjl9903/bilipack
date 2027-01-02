@@ -62,7 +62,9 @@ it('keeps unreadable fields distinct from known differences', async () => {
 it('keeps current tags structured instead of duplicating them in the reason', async () => {
   const adapter = fakeAdapter({
     verifyField: vi.fn(async () => {
-      throw new FieldReadbackError('标签经补偿重试仍未稳定；标签输入被页面重置', ['旧标签']);
+      throw new FieldReadbackError('info.tags', '标签经补偿重试仍未稳定；标签输入被页面重置', [
+        '旧标签'
+      ]);
     })
   });
   const results = await compare(
