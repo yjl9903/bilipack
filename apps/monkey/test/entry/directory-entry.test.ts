@@ -6,7 +6,9 @@ import { fakeAdapter } from '../support/page-adapter';
 import type { ViewState } from '../../src/application/types';
 import type { UploadEntry } from '../../src/entry/port';
 // Match vite-plugin-monkey's ?style export in this local DOM test.
-vi.mock('../../src/entry/style.css?style', () => ({ default: document.createElement('style') }));
+vi.mock('../../src/entry/style.css?style', () => ({
+  default: () => document.createElement('style')
+}));
 
 it('reuses the native SVG symbol and restores the original presentation when removed', () => {
   const anchor = document.createElement('div');

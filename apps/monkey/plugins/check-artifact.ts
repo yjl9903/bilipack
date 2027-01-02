@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import type { Plugin } from 'vite';
+import pkg from '../package.json' with { type: 'json' };
 
-export function checkArtifact(
-  version: string,
-  externalRequires: ReadonlySet<string>,
-  mediaInfoWasm: string
-): Plugin {
+export function checkArtifact(): Plugin {
+  const { version, dependencies } = pkg;
   return {
     name: 'bilipack:check-artifact',
     apply: 'build',
@@ -28,6 +26,8 @@ export function checkArtifact(
         const header = code.match(/^\/\/ ==UserScript==[\s\S]*?\/\/ ==\/UserScript==/)?.[0];
         assert(header, 'Missing userscript metadata');
         assert.equal(meta.trim(), header.trim());
+        assert.match(header, /@name\s+Bilipack\s*$/m);
+        assert(!header.includes('file://'), 'Unexpected local path in release metadata');
         assert.match(header, new RegExp('@version\\s+' + version.replaceAll('.', '\\.')));
         assert.match(header, /@match\s+https:\/\/member\.bilibili\.com\/\*/);
         assert(
@@ -52,23 +52,35 @@ export function checkArtifact(
         const requires = [...header.matchAll(/@require\s+([^\r\n]+)/g)].map(([, url]) =>
           url.trim()
         );
-        assert.equal(
-          externalRequires.size,
-          3,
-          'Expected Vue, diff and MediaInfo external libraries'
-        );
+        const mirror = 'https://registry.npmmirror.com';
         assert.deepEqual(
           requires.toSorted(),
-          [...externalRequires].toSorted(),
+          [
+            `${mirror}/vue/${dependencies.vue}/files/dist/vue.runtime.global.prod.js`,
+            `${mirror}/diff/${dependencies.diff}/files/dist/diff.js`
+          ].toSorted(),
           'Unexpected external libraries'
         );
-        assert(code.includes(mediaInfoWasm), 'Missing pinned MediaInfo WASM URL');
-        assert(code.includes('https://esm.sh/shiki@4.5.0/'), 'Missing pinned Shiki CDN');
-        assert.match(code, /\bimport\(\s*url\s*\)/, 'Missing native Shiki import');
+        const mediaInfo = `https://cdn.jsdelivr.net/npm/mediainfo.js@${dependencies['mediainfo.js']}/dist`;
         assert(
-          !/System\.register|__bilipackNativeShikiImport|class ShikiError|var ShikiError/.test(
-            code
-          ),
+          code.includes(`${mediaInfo}/MediaInfoModule.wasm`),
+          'Missing pinned MediaInfo WASM URL'
+        );
+        const shiki = `https://esm.sh/shiki@${dependencies.shiki}`;
+        const imports = [...code.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g)];
+        assert.deepEqual(
+          imports.map(([, url]) => url).toSorted(),
+          [
+            `${mediaInfo}/esm-bundle/index.min.js`,
+            `${shiki}/core`,
+            `${shiki}/engine/javascript`,
+            `${shiki}/langs/toml.mjs`,
+            `${shiki}/themes/github-light.mjs`
+          ].toSorted(),
+          'Expected native imports for the pinned MediaInfo and Shiki modules'
+        );
+        assert(
+          !/System\.register|class ShikiError|var ShikiError/.test(code),
           'Unexpected SystemJS loader or inline Shiki runtime'
         );
         assert(

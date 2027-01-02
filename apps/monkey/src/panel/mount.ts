@@ -2,7 +2,7 @@ import { createApp } from 'vue';
 
 import App from './App.vue';
 
-import style from './style.css?style';
+import createStyle from './style.css?style';
 
 import type { Controller } from '../application/controller';
 
@@ -11,7 +11,7 @@ export function mount(controller: Controller) {
   host.id = 'bilipack-root';
   host.style.cssText = 'position:relative;z-index:2147483646;';
   const shadow = host.attachShadow({ mode: 'open' });
-  shadow.append(style);
+  shadow.append(createStyle());
   const root = document.createElement('div');
   shadow.append(root);
   document.body.append(host);

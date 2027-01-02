@@ -1,4 +1,4 @@
-import { mediaInfoFactory, type MediaInfo, type Track } from 'mediainfo.js';
+import type { MediaInfo, Track } from 'mediainfo.js';
 
 declare const __MEDIAINFO_WASM_URL__: string;
 
@@ -14,7 +14,11 @@ export function inspectVideo(file: File, signal: AbortSignal): Promise<Track[]> 
     signal.throwIfAborted();
     const cached = cache.get(file);
     if (cached) return cached;
-    parser ??= await mediaInfoFactory({ locateFile: () => __MEDIAINFO_WASM_URL__ });
+    if (!parser) {
+      const { mediaInfoFactory } = await import('mediainfo.js');
+      signal.throwIfAborted();
+      parser = await mediaInfoFactory({ locateFile: () => __MEDIAINFO_WASM_URL__ });
+    }
     signal.throwIfAborted();
     const { media } = await parser.analyzeData(file.size, async (size, offset) => {
       signal.throwIfAborted();

@@ -9,7 +9,9 @@ import type { PageContext } from '../../src/workflow/port';
 import type { ViewState } from '../../src/application/types';
 import { file } from '../support/fixtures';
 import { fakeAdapter } from '../support/page-adapter';
-vi.mock('../../src/entry/style.css?style', () => ({ default: document.createElement('style') }));
+vi.mock('../../src/entry/style.css?style', () => ({
+  default: () => document.createElement('style')
+}));
 
 function setup() {
   let page: PageContext = {

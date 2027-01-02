@@ -21,7 +21,7 @@
 
 Vue 仅用于 Bilipack 自己的浮窗，不访问 B 站内部 Vue 实例、私有组件状态或 Store。首版通过原生页面控件操作，使用 B 站自己的上传流程；不另行实现上传协议、登录或投稿接口。
 
-插件官方要求放在 Vite 插件列表最后。其类型定义提供 `styleImport`、`build.autoGrant`、`build.metaFileName` 等选项；`?style` 会返回支持热更新的样式节点，适合本方案的 Shadow DOM。[接入说明](https://vite-plugin-monkey.pages.dev/guide/getting-started)、[插件选项源码](https://github.com/lisonge/vite-plugin-monkey/blob/main/vite-plugin-monkey/src/node/utils/types.ts)
+使用 [vite-plugin-monkey 9](https://www.npmjs.com/package/vite-plugin-monkey/v/9.0.1)，在 Vue 插件之后生成脚本，再检查产物。`?style` 默认导出 `createStyle()`，入口和浮窗每次挂载时各自创建支持热更新的样式节点，卸载时随各自的挂载范围清理。
 
 ## 2. 目录与模块边界
 
@@ -88,7 +88,7 @@ packages/bilipack/src/
 
 `main.ts` 负责创建 adapter 与 controller，分别挂载入口和浮窗、连接页面观察器并统一清理。入口保留 `mountDirectoryEntry` 接口，取消订阅时移除自有节点和样式，恢复原生内容的 visibility 及挂载位置；浮窗卸载 Vue 实例和 Shadow Root 宿主。平台接口由 workflow/port.ts 定义，application 组合 input 与 workflow；结果通过返回值和回调向上传递，不通过底层反向导入上层模块。
 
-入口样式只包含原生上传区选择器，浮窗主题只包含 Shadow Root 内的规则，两侧分别保留需要的颜色变量与按钮声明，不建立跨目录样式导入。`panel/labels.ts` 负责字段、动作及状态文案映射；`panel/utils/` 包含 `media-metadata.ts`、`highlight.ts` 和 `shiki-cdn.ts`。`plugins/native-shiki-import.ts` 识别 `/src/panel/utils/shiki-cdn.ts`，保留构建产物中的原生动态导入。路径调整需同步组件、测试导入和样式 mock。
+入口样式只包含原生上传区选择器，浮窗主题只包含 Shadow Root 内的规则，两侧分别保留需要的颜色变量与按钮声明，不建立跨目录样式导入。`panel/labels.ts` 负责字段、动作及状态文案映射；`panel/utils/` 包含 `media-metadata.ts`、`highlight.ts` 和 `shiki-cdn.ts`。路径调整需同步组件、测试导入和样式 mock。
 
 代码组织调整保持现有用户行为及平台支持范围，文案映射在 panel/labels.ts，颜色与 loading 在 panel 内。
 
@@ -112,7 +112,6 @@ Vite 配置草案如下；这里的域名匹配是启动范围，实际执行还
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import monkey from 'vite-plugin-monkey';
-import pkg from './package.json';
 
 export default defineConfig({
   plugins: [
@@ -122,25 +121,23 @@ export default defineConfig({
       userscript: {
         name: 'Bilipack',
         namespace: 'https://github.com/yjl9903/bilipack',
-        version: pkg.version,
         description: '从视频包填写 B 站投稿信息并核验结果',
         match: ['https://member.bilibili.com/*'],
         'run-at': 'document-idle',
         noframes: true,
+        grant: []
       },
-      server: { prefix: 'dev: ', mountGmApi: false },
-      build: {
-        fileName: 'bilipack.user.js',
-        metaFileName: true,
-        autoGrant: true,
-        systemjs: 'inline',
-      },
-    }),
-  ],
+      devNamePrefix: 'dev: ',
+      scriptFile: 'bilipack.user.js',
+      metaFile: true
+    })
+  ]
 });
 ```
 
-构建将 Vue、diff 和 mediainfo.js 配置为 `externalGlobals`，版本随锁定依赖生成 `@require`。首次预览视频时才加载同版本的 MediaInfo WASM，产物检查核对依赖和 WASM 地址。Shiki 按固定版本通过原生动态 import 按需加载，加载失败保留纯文本预览。配置草案只表达基础接入，完整插件与依赖配置以 `vite.config.ts` 为准；`native-shiki-import.ts` 在构建时保留 Shiki 原生导入，产物检查拒绝残留 SystemJS loader、占位 marker 或内联 Shiki runtime。
+脚本版本由插件从应用的 `package.json` 读取。`externalGlobals` 通过 `npmCdn.npmmirror` 为 Vue 和 diff 生成 `@require`。首次预览视频时才动态导入 MediaInfo，并加载同版本的 WASM。生产构建通过 `externalImports` 和 `npmCdn.jsdelivr` 指向 MediaInfo 的独立 ESM 文件。模块或 WASM 加载失败时保留基本信息，预览失效时停止后续解析。完整配置以 `vite.config.ts` 为准。
+
+Shiki 的核心、正则引擎、TOML 语法和主题分别使用固定模块名动态导入。开发时由 Vite 加载本地依赖，构建时用 `externalImports` 的 URL 解析函数将已安装版本和导入路径映射到 esm.sh。加载失败时保留纯文本预览。产物检查核对全部外部依赖与 WASM 的版本和路径，确认五个模块均保留原生动态导入，且没有引入 SystemJS 或内联 Shiki。
 
 不预填 `@connect *` 或无需使用的 GM 权限。需要 GM API 时从 `$` 显式导入，并检查产物里的 `@grant`。不把 GM API 挂到宿主页面。只有实测证实需要宿主窗口对象时才引入 `unsafeWindow`，并把调用封装在适配层。[GM API 文档](https://vite-plugin-monkey.pages.dev/guide/gm-api)
 

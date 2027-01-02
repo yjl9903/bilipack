@@ -1,18 +1,17 @@
 import { defineConfig } from 'vitest/config';
 import vue from '@vitejs/plugin-vue';
-import monkey from 'vite-plugin-monkey';
+import monkey, { npmCdn, type ImportDependency } from 'vite-plugin-monkey';
 import { checkArtifact } from './plugins/check-artifact.ts';
-import { nativeShikiImport } from './plugins/native-shiki-import.ts';
 
 import pkg from './package.json' with { type: 'json' };
 
-const externalRequires = new Set<string>();
 const mediaInfoWasm = `https://cdn.jsdelivr.net/npm/mediainfo.js@${pkg.dependencies['mediainfo.js']}/dist/MediaInfoModule.wasm`;
-function libraryUrl(name: string, version: string, file: string) {
-  const url = `https://registry.npmmirror.com/${name}/${version}/files/dist/${file}`;
-  externalRequires.add(url);
-  return url;
-}
+const shiki: ImportDependency = {
+  url: {
+    resolve: ({ name, version, importName }) =>
+      `https://esm.sh/${name}@${version}${importName.slice(name.length)}`
+  }
+};
 
 export default defineConfig({
   define: { __MEDIAINFO_WASM_URL__: JSON.stringify(mediaInfoWasm) },
@@ -29,7 +28,6 @@ export default defineConfig({
           author: 'OneKuma',
           homepageURL: 'https://github.com/yjl9903/bilipack',
           supportURL: 'https://github.com/yjl9903/bilipack/issues',
-          version: pkg.version,
           updateURL:
             'https://github.com/yjl9903/bilipack/releases/latest/download/bilipack.meta.js',
           downloadURL:
@@ -37,26 +35,26 @@ export default defineConfig({
           description: '让 AI Agent 将素材与文案整理成视频包，用 Bilipack 一次导入 B 站投稿',
           match: ['https://member.bilibili.com/*'],
           'run-at': 'document-idle',
-          noframes: true
+          noframes: true,
+          // Without an explicit list, the dev installer requests every GM permission.
+          grant: []
         },
-        server: { open: false, prefix: (name) => `dev: ${name}`, mountGmApi: false },
-        build: {
-          fileName: 'bilipack.user.js',
-          metaFileName: true,
-          autoGrant: true,
-          systemjs: 'inline',
-          externalGlobals: {
-            vue: ['Vue', (version) => libraryUrl('vue', version, 'vue.runtime.global.prod.js')],
-            diff: ['Diff', (version) => libraryUrl('diff', version, 'diff.js')],
-            'mediainfo.js': [
-              'MediaInfo',
-              (version) => libraryUrl('mediainfo.js', version, 'umd/index.min.js')
-            ]
-          }
+        devNamePrefix: 'dev: ',
+        scriptFile: 'bilipack.user.js',
+        metaFile: true,
+        externalGlobals: {
+          vue: npmCdn.npmmirror({ name: 'Vue', path: 'dist/vue.runtime.global.prod.js' }),
+          diff: npmCdn.npmmirror({ name: 'Diff', path: 'dist/diff.js' })
+        },
+        externalImports: {
+          'mediainfo.js': npmCdn.jsdelivr({ path: 'dist/esm-bundle/index.min.js' }),
+          'shiki/core': shiki,
+          'shiki/engine/javascript': shiki,
+          'shiki/langs/toml.mjs': shiki,
+          'shiki/themes/github-light.mjs': shiki
         }
       }),
-    !process.env.VITEST && nativeShikiImport(),
-    !process.env.VITEST && checkArtifact(pkg.version, externalRequires, mediaInfoWasm)
+    !process.env.VITEST && checkArtifact()
   ],
   test: {
     environment: 'jsdom',

@@ -5,6 +5,16 @@ import { inspectVideo } from '../../src/panel/utils/inspect-video';
 const factory = vi.hoisted(() => vi.fn());
 vi.mock('mediainfo.js', () => ({ mediaInfoFactory: factory }));
 
+it('skips WASM initialization if the preview closes while the module loads', async () => {
+  const controller = new AbortController();
+  const pending = inspectVideo(new File(['clip'], 'clip.mp4'), controller.signal);
+  // Let the queued inspection start its dynamic import before cancelling.
+  await Promise.resolve();
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(factory).not.toHaveBeenCalled();
+});
+
 it('reads requested slices, shares the parser across parts and reuses completed results', async () => {
   const first = new File(['part1'], 'clip.mp4');
   const second = new File(['part2'], 'clip.mp4');

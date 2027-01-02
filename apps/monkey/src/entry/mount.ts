@@ -2,7 +2,7 @@ import type { Controller } from '../application/controller';
 
 import { readUploadDrop } from '../input/drop';
 
-import style from './style.css?style';
+import createStyle from './style.css?style';
 
 /** The adapter supplies native-page operations; the overlay owns only the upload UI. */
 export function mountDirectoryEntry(
@@ -11,6 +11,7 @@ export function mountDirectoryEntry(
   nativeVideoEntry: (files?: readonly File[]) => void,
   getPresentation: () => { content: HTMLElement; icon: SVGElement } | null
 ) {
+  const style = createStyle();
   document.head.append(style);
   const section = document.createElement('section');
   section.id = 'bilipack-upload-section';
