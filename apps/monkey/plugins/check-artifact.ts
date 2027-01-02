@@ -29,7 +29,11 @@ export function checkArtifact(): Plugin {
         assert.match(header, /@name\s+Bilipack\s*$/m);
         assert(!header.includes('file://'), 'Unexpected local path in release metadata');
         assert.match(header, new RegExp('@version\\s+' + version.replaceAll('.', '\\.')));
-        assert.match(header, /@match\s+https:\/\/member\.bilibili\.com\/\*/);
+        assert.deepEqual(
+          [...header.matchAll(/@match\s+([^\r\n]+)/g)].map(([, url]) => url.trim()),
+          ['https://member.bilibili.com/*'],
+          'Unexpected userscript match scope'
+        );
         assert(
           [...header.matchAll(/@grant\s+([^\n]+)/g)].every(([, grant]) => grant.trim() === 'none'),
           'Unexpected GM permission'

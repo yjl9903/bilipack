@@ -20,12 +20,12 @@ vi.mock('../../src/bilibili/staff', () => ({
   createStaff: () => ({ capability: () => ({ available: true }) })
 }));
 
-function capabilityAdapter(editing = false) {
+function capabilityAdapter(editing = false, count = 1) {
   const page: PageContext = {
     target: true,
     editor: true,
     video: 'ready',
-    count: 1,
+    count,
     generation: 1,
     identity: `https://member.bilibili.com/platform/upload/video/frame${editing ? '?type=edit' : ''}`
   };
@@ -39,6 +39,14 @@ function capabilityAdapter(editing = false) {
     })
   );
 }
+
+it('rejects multi-part subtitles even while only P1 is present', () => {
+  const partial = capabilityAdapter(false, 1);
+  expect(partial.capability('subtitles.parts', '中文').available).toBe(false);
+  const multiple = capabilityAdapter(false, 2);
+  expect(multiple.capability('subtitles.parts', '中文').available).toBe(false);
+  expect(multiple.capability('subtitles', '中文').available).toBe(false);
+});
 
 it('exposes verified fields while preserving edit-page restrictions', () => {
   const adapter = capabilityAdapter();

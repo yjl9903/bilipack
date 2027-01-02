@@ -249,7 +249,22 @@ file = "subtitles/zh.srt"
 language = "中文"
 ```
 
-多 P 字幕可以配置归属和本地预览，当前自动上传路径尚未接入，会逐项提示到播放页处理。
+单 P 可以在投稿表单导入字幕。多 P 请为每份字幕指定 `part`，例如给 P1 和 P2 分别添加中文：
+
+```toml
+[[subtitles]]
+part = 1
+file = "subtitles/01.zh.srt"
+language = "中文"
+
+[[subtitles]]
+part = 2
+file = "subtitles/02.zh.srt"
+language = "中文"
+```
+
+在投稿面板的「字幕」页可以按 P 预览。当前投稿表单无法指定字幕所属的 P，Bilipack 会逐份提示跳过，避免把其他 P 的字幕传给 P1。
+
 同一 P 不能重复配置同一种语言，不同 P 可以使用相同语言。
 
 ## 开源协议

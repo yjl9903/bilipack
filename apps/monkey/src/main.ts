@@ -7,7 +7,11 @@ import { mountDirectoryEntry } from './entry/mount';
 // Reinitialize only Bilipack during development; a full-page HMR reload discards uploads.
 import.meta.hot?.accept();
 
-if (window.top === window.self && !document.getElementById('bilipack-root')) {
+if (
+  location.origin === 'https://member.bilibili.com' &&
+  window.top === window.self &&
+  !document.getElementById('bilipack-root')
+) {
   const { entry, ...adapter } = createBilibiliAdapter();
   const controller = createController(adapter);
   const unmount = mount(controller);

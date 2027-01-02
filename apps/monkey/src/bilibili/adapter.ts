@@ -54,7 +54,7 @@ export function createBilibiliAdapter(
     if (field === 'subtitles.parts' || (field === 'subtitles' && readContext().count > 1))
       return {
         available: false,
-        reason: '多 P 字幕需投稿后前往播放页处理，当前流程未接入；已保留所属 P'
+        reason: '投稿表单无法指定字幕所属的分 P，已跳过该字幕'
       };
     if (field === 'videos.title') return { available: true };
     if (field === 'cover') return { available: true };

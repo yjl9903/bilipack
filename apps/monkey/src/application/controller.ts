@@ -14,7 +14,7 @@ import { pickDirectory } from '../input/picker';
 import { indexFiles, requireFile } from '../input/files';
 import { prepareCovers, releaseCovers } from '../input/cover';
 import { prepare } from '../input/prepare';
-import { checkPageConditions } from './conditions';
+import { checkPageConditions, countConflict } from './conditions';
 import { plan } from '../workflow/plan';
 import { run } from '../workflow/run';
 import { compare } from '../workflow/compare';
@@ -102,7 +102,13 @@ export function createController(adapter: PageAdapter) {
   function handover(input: Prepared, page: PageContext, edits: ReturnType<typeof trackRunEdits>) {
     edits.stop();
     const current = adapter.context();
-    if (disposed || !samePage(page, current) || !current.editor || current.submissionWaiting)
+    if (
+      disposed ||
+      !samePage(page, current) ||
+      countConflict(input, current) ||
+      !current.editor ||
+      current.submissionWaiting
+    )
       return false;
     const snapshot = captureFields(adapter, input.config, current, positions);
     const pageBinding = { ...current };
@@ -373,8 +379,14 @@ export function createController(adapter: PageAdapter) {
     const results = merge(updated);
     const currentPage = adapter.context();
     const interrupted = signal.aborted || !matchesContext(page, currentPage);
-    if (!interrupted && !session) handover(input, page, edits);
+    // An empty page accepts intermediate counts during upload, never as a retry baseline.
+    const conflict = !interrupted && countConflict(input, currentPage);
+    if (conflict) {
+      results.push({ id: 'videos', role: 'condition', status: 'blocked', message: conflict });
+      resetLocal();
+    } else if (!interrupted && !session) handover(input, page, edits);
     const retryWrite =
+      !conflict &&
       !interrupted &&
       !currentPage.submissionWaiting &&
       samePage(page, currentPage) &&
@@ -385,7 +397,7 @@ export function createController(adapter: PageAdapter) {
       results,
       ...(!session && { local: undefined }),
       canWrite: retryWrite,
-      summary: summarize(results),
+      summary: conflict || summarize(results),
       panelStatus: interrupted ? 'interrupted' : executionStatus(results)
     });
   };
@@ -633,11 +645,13 @@ export function createController(adapter: PageAdapter) {
       });
       try {
         adapter.assertContext(bound);
-        if (!samePage(bound, adapter.context())) {
+        const current = adapter.context();
+        if (!samePage(bound, current)) {
           publish({ panelStatus: 'interrupted' });
           throw new Error('页面或稿件已变化，请重新选择目录后比对');
         }
         reviewPage = undefined;
+        checkPageConditions(prepared, current, adapter);
         publish({ comparison: false });
         await execute(prepared, bound, signal, previous, restore);
       } catch (error) {

@@ -4,6 +4,7 @@ import type { Progress, Status } from '../workflow/types';
 // Field captions in the native form; execution progress keeps its action wording.
 const labels: Record<string, string> = {
   video: '视频',
+  videos: '分 P 数量',
   cover: '封面',
   staff: '联合投稿',
   'video.upload': '选择视频',

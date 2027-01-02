@@ -154,3 +154,78 @@ it('invalidates an existing multi-part binding after a structural change', async
   expect(state.panelStatus).toBe('interrupted');
   expect(adapter.renameVideo).not.toHaveBeenCalled();
 });
+
+it.each([false, true])(
+  'keeps a partial upload blocked on retry (P2 subtitle: %s)',
+  async (withSubtitle) => {
+    const adapter = fakeAdapter();
+    const page = adapter.context();
+    page.video = 'absent';
+    page.count = 0;
+    adapter.context = () => ({ ...page });
+    adapter.uploadVideos = vi.fn(async () => {
+      page.video = 'ready';
+      page.count = 1;
+      throw new Error('添加分 P 失败');
+    });
+    const controller = createTestController(adapter);
+    let state!: ViewState;
+    controller.subscribe((value) => {
+      state = value;
+    });
+    const subtitle = withSubtitle ? '\n[[subtitles]]\npart=2\nfile="two.srt"\nlanguage="中文"' : '';
+    await controller.importDirectory(async () => [
+      file(
+        'p/bilipack.toml',
+        '[info]\ntitle="标题"\n[[videos]]\nfile="one.mp4"\n[[videos]]\nfile="two.mp4"' + subtitle
+      ),
+      file('p/one.mp4'),
+      file('p/two.mp4'),
+      file('p/two.srt', '1\n00:00:00,000 --> 00:00:01,000\n第二 P\n')
+    ]);
+    expect(state.canWrite).toBe(false);
+    await controller.writeConfiguration();
+    expect(state.panelStatus).not.toBe('completed');
+    expect(state.results).toContainEqual(
+      expect.objectContaining({ id: 'videos.2.upload', status: 'blocked' })
+    );
+    expect(state.summary).toContain('配置 2 P，页面 1 P');
+    expect(adapter.uploadVideos).toHaveBeenCalledOnce();
+    expect(adapter.applyField).not.toHaveBeenCalled();
+    expect(adapter.applySubtitle).not.toHaveBeenCalled();
+    expect(adapter.renameVideo).not.toHaveBeenCalled();
+  }
+);
+
+it('keeps the same language on distinct parts skipped through compare and write', async () => {
+  const adapter = fakeAdapter({
+    capability: (field) =>
+      field === 'subtitles.parts'
+        ? { available: false, reason: '多 P 字幕未接入' }
+        : { available: true }
+  });
+  const page = { ...adapter.context(), count: 2 };
+  adapter.context = () => ({ ...page });
+  const controller = createTestController(adapter);
+  let state!: ViewState;
+  controller.subscribe((value) => {
+    state = value;
+  });
+  await controller.importDirectory(async () => [
+    file(
+      'p/bilipack.toml',
+      [1, 2]
+        .map((part) => '[[subtitles]]\npart=' + part + '\nfile="a.srt"\nlanguage="中文"')
+        .join('\n')
+    ),
+    file('p/a.srt', '1\n00:00:00,000 --> 00:00:01,000\n字幕\n')
+  ]);
+  const skipped = () =>
+    state.results.filter((r) => r.skipReason === 'unsupported').map((r) => r.id);
+  expect(skipped()).toEqual(['subtitles.P1.中文', 'subtitles.P2.中文']);
+  await controller.writeConfiguration();
+  expect(skipped()).toEqual(['subtitles.P1.中文', 'subtitles.P2.中文']);
+  expect(state.panelStatus).toBe('attention');
+  expect(adapter.applySubtitle).not.toHaveBeenCalled();
+  expect(state.canWrite).toBe(false);
+});

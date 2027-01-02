@@ -2,6 +2,12 @@ import { ValidationError, type Diagnostic } from 'bilipack';
 import type { Prepared } from '../input/types';
 import type { PageAdapter, PageContext } from '../workflow/port';
 
+export function countConflict(prepared: Prepared, page: PageContext) {
+  const count = prepared.videos.length;
+  if (page.count > 0 && count && count !== page.count)
+    return `分 P 数量不一致（配置 ${count} P，页面 ${page.count} P）。已保留页面视频，请处理后重新选择目录比对。`;
+}
+
 export function checkPageConditions(prepared: Prepared, page: PageContext, adapter: PageAdapter) {
   const diagnostics: Diagnostic[] = [];
   const add = (field: string, message: string) =>
@@ -9,8 +15,8 @@ export function checkPageConditions(prepared: Prepared, page: PageContext, adapt
   if (!page.target) add('page', '尚未识别可操作的投稿表单');
   if (page.video === 'unknown' || page.video === 'failed')
     add('videos', '视频状态不明或失败，不会替换已有视频');
-  if (page.count > 0 && prepared.videos.length && prepared.videos.length !== page.count)
-    add('videos', '视频列表数量与页面分 P 数量不一致，不会追加、删除或替换视频');
+  const conflict = countConflict(prepared, page);
+  if (conflict) add('videos', conflict);
   if (page.video === 'absent') {
     for (const video of prepared.videos) {
       const field = prepared.config.video ? 'video.file' : `videos[${video.part - 1}].file`;

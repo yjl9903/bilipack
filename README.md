@@ -237,22 +237,27 @@ role = "剪辑"
 
 #### 字幕
 
-每份字幕使用一个 `[[subtitles]]` 区块：
+每份字幕使用一个 `[[subtitles]]` 区块，同一 P 的字幕语言不可重复。
 
-| 区块内字段 | 对应内容 | 写法示例 |
+| 字段 | 对应内容 | 写法示例 |
 | --- | --- | --- |
 | `file` | SRT 字幕文件路径 | `"subtitles/zh.srt"` |
 | `language` | 字幕语言 | `"中文"` |
-| `part` | 所属 P，从 1 开始；多 P 必填，单视频默认 1 | `2` |
+| `part` | 所属 P，从 1 开始，多 P 必填 | `2` |
 
 ```toml
 [[subtitles]]
-file = "subtitles/zh.srt"
+part = 1
+file = "subtitles/01.zh.srt"
+language = "中文"
+
+[[subtitles]]
+part = 2
+file = "subtitles/02.zh.srt"
 language = "中文"
 ```
 
-多 P 字幕可以配置归属和本地预览，当前自动上传路径尚未接入，会逐项提示到播放页处理。
-同一 P 不能重复配置同一种语言，不同 P 可以使用相同语言。
+多 P 字幕目前仅支持预览，暂不支持自动上传。
 
 ## 工作原理与免责声明
 
